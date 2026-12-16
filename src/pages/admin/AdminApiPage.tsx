@@ -57,6 +57,8 @@ export function AdminApiPage() {
     }
   };
 
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || 'dexus-score';
+  const firestoreRestUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/events/${testEventId || '{eventId}'}/publicResults`;
   const eventsUrl = `${apiBase}/events`;
   const resultsUrl = `${apiBase}/events/${testEventId || '{eventId}'}/results`;
 
@@ -135,6 +137,28 @@ export function AdminApiPage() {
                 />
               </div>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-900">
+                Spark-Plan Compatible Firestore Public REST Endpoint (GET)
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={testing || !testEventId}
+                onClick={() => runLiveTest(firestoreRestUrl)}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Test Spark REST
+              </Button>
+            </div>
+            <p className="font-mono text-xs text-sky-950 break-all">{firestoreRestUrl}</p>
+            <p className="text-xs text-sky-800">
+              Works immediately on the Firebase Spark (free) plan for any PUBLISHED event because{' '}
+              <code>firestore.rules</code> allows public reads only after publication.
+            </p>
           </div>
 
           {publishedEvents.length > 0 && (

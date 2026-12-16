@@ -12,6 +12,20 @@ function requireServices() {
   return services;
 }
 
+export function isFunctionsUnavailable(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: string }).code ?? '';
+  const message = (error as { message?: string }).message ?? '';
+  return (
+    code === 'functions/not-found' ||
+    code === 'functions/unavailable' ||
+    code === 'functions/internal' ||
+    message.includes('Failed to fetch') ||
+    message.includes('CORS') ||
+    message.includes('network')
+  );
+}
+
 export function mapUserDoc(uid: string, data: Record<string, unknown>): UserProfile {
   return {
     uid,
@@ -53,11 +67,23 @@ export async function setUserRoleViaBackend(params: {
   targetUid: string;
   role: UserRole;
 }): Promise<{ success: boolean; role: UserRole }> {
-  const { functions } = requireServices();
-  const callable = httpsCallable<
-    { targetUid: string; role: UserRole },
-    { success: boolean; role: UserRole }
-  >(functions, 'setUserRole');
-  const result = await callable(params);
-  return result.data;
+  const { db, functions } = requireServices();
+  try {
+    const callable = httpsCallable<
+      { targetUid: string; role: UserRole },
+      { success: boolean; role: UserRole }
+    >(functions, 'setUserRole');
+    const result = await callable(params);
+    return result.data;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error)) {
+      throw error;
+    }
+    // Spark plan fallback: Firestore Rules strictly require isAdmin() for role updates
+    await updateDoc(doc(db, 'users', params.targetUid), {
+      role: params.role,
+      updatedAt: serverTimestamp(),
+    });
+    return { success: true, role: params.role };
+  }
 }

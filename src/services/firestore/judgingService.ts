@@ -5,11 +5,14 @@ import {
   getDocs,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseServices } from '@/services/firebase/config';
+import { listTeamsByEvent } from '@/services/firestore/teamsService';
+import { isFunctionsUnavailable } from '@/services/firestore/usersService';
 import type {
   JudgeFullScoresheet,
   JudgeSubmission,
@@ -17,8 +20,13 @@ import type {
   PublicResultEntry,
   ScoringCriterion,
   TeamScoreRecord,
+  TieResolution,
 } from '@/types/domain';
-import { calculateTeamTotalScore } from '@/utils/scoring';
+import {
+  aggregateEventResults,
+  calculateTeamTotalScore,
+  validateScoresheetForSubmission,
+} from '@/utils/scoring';
 import { timestampToNullableIso } from './mappers';
 
 function requireServices() {
@@ -184,13 +192,113 @@ export async function submitJudgeScoresViaBackend(params: {
   secondPlaceEntryId: string;
   scoresByEntry: Record<string, Record<string, number>>;
 }): Promise<{ success: boolean; status: string }> {
-  const { functions } = requireServices();
-  const callable = httpsCallable<typeof params, { success: boolean; status: string }>(
-    functions,
-    'submitJudgeScores',
-  );
-  const res = await callable(params);
-  return res.data;
+  const { auth, db, functions } = requireServices();
+  try {
+    const callable = httpsCallable<typeof params, { success: boolean; status: string }>(
+      functions,
+      'submitJudgeScores',
+    );
+    const res = await callable(params);
+    return res.data;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error)) {
+      throw error;
+    }
+
+    // Spark plan fallback: transactional submission enforced by Firestore Security Rules
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('Authentication required.');
+    }
+
+    const teams = await listTeamsByEvent(params.eventId);
+    const eventRef = doc(db, 'events', params.eventId);
+    const subRef = doc(db, 'events', params.eventId, 'judgeSubmissions', currentUser.uid);
+
+    await runTransaction(db, async (tx) => {
+      const eventSnap = await tx.get(eventRef);
+      if (!eventSnap.exists()) throw new Error('Event not found.');
+      const eventData = eventSnap.data() as {
+        status?: string;
+        judgeUids?: string[];
+        criteria?: ScoringCriterion[];
+      };
+
+      if (eventData.status !== 'ACTIVE') {
+        throw new Error('Scoresheets can only be submitted while the event is ACTIVE.');
+      }
+      if (!eventData.judgeUids?.includes(currentUser.uid)) {
+        throw new Error('You are not assigned to this event.');
+      }
+
+      const criteria = eventData.criteria ?? [];
+      const wrapped: Record<string, { criterionScores: Record<string, number> }> = {};
+      for (const team of teams) {
+        wrapped[team.id] = { criterionScores: params.scoresByEntry[team.id] ?? {} };
+      }
+
+      const check = validateScoresheetForSubmission({
+        teams,
+        criteria,
+        scoresByEntry: wrapped,
+        firstPlaceEntryId: params.firstPlaceEntryId,
+        secondPlaceEntryId: params.secondPlaceEntryId,
+      });
+
+      if (!check.valid) {
+        throw new Error(check.errors[0] ?? 'Scoresheet validation failed.');
+      }
+
+      const existingSub = await tx.get(subRef);
+      if (existingSub.exists() && existingSub.data()?.status === 'SUBMITTED') {
+        throw new Error('Your scoresheet has already been submitted and locked.');
+      }
+
+      for (const team of teams) {
+        const cleanScores: Record<string, number> = {};
+        for (const crit of criteria) {
+          cleanScores[crit.id] = params.scoresByEntry[team.id][crit.id];
+        }
+        const totalScore = calculateTeamTotalScore(cleanScores, criteria);
+        const scoreRef = doc(
+          db,
+          'events',
+          params.eventId,
+          'judgeSubmissions',
+          currentUser.uid,
+          'scores',
+          team.id,
+        );
+        tx.set(scoreRef, {
+          entryId: team.id,
+          criterionScores: cleanScores,
+          totalScore,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const existingStartedAt = existingSub.exists()
+        ? existingSub.data()?.startedAt ?? serverTimestamp()
+        : serverTimestamp();
+
+      tx.set(
+        subRef,
+        {
+          judgeUid: currentUser.uid,
+          judgeName: currentUser.displayName || currentUser.email || 'Judge',
+          status: 'SUBMITTED',
+          firstPlaceEntryId: params.firstPlaceEntryId,
+          secondPlaceEntryId: params.secondPlaceEntryId,
+          startedAt: existingStartedAt,
+          submittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    });
+
+    return { success: true, status: 'SUBMITTED' };
+  }
 }
 
 export async function reopenJudgeSubmissionViaBackend(params: {
@@ -198,13 +306,42 @@ export async function reopenJudgeSubmissionViaBackend(params: {
   judgeUid: string;
   reason: string;
 }): Promise<{ success: boolean }> {
-  const { functions } = requireServices();
-  const callable = httpsCallable<typeof params, { success: boolean }>(
-    functions,
-    'reopenJudgeSubmission',
-  );
-  const res = await callable(params);
-  return res.data;
+  const { auth, db, functions } = requireServices();
+  try {
+    const callable = httpsCallable<typeof params, { success: boolean }>(
+      functions,
+      'reopenJudgeSubmission',
+    );
+    const res = await callable(params);
+    return res.data;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error)) {
+      throw error;
+    }
+
+    const actor = auth.currentUser;
+    if (!actor) throw new Error('Authentication required.');
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'events', params.eventId, 'judgeSubmissions', params.judgeUid), {
+      status: 'IN_PROGRESS',
+      reopenedAt: serverTimestamp(),
+      reopenedBy: actor.uid,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(collection(db, 'events', params.eventId, 'auditLogs')), {
+      action: 'ADMIN_REOPENED_SUBMISSION',
+      actorUid: actor.uid,
+      actorEmail: actor.email ?? '',
+      timestamp: serverTimestamp(),
+      details: {
+        judgeUid: params.judgeUid,
+        reason: params.reason.trim(),
+      },
+    });
+    await batch.commit();
+    return { success: true };
+  }
 }
 
 export async function publishEventResultsViaBackend(params: {
@@ -223,19 +360,145 @@ export async function publishEventResultsViaBackend(params: {
   submittedJudges: number;
   assignedJudges: number;
 }> {
-  const { functions } = requireServices();
-  const callable = httpsCallable<
-    typeof params,
-    {
-      success: boolean;
-      eventId: string;
-      publishedCount: number;
-      submittedJudges: number;
-      assignedJudges: number;
+  const { auth, db, functions } = requireServices();
+  try {
+    const callable = httpsCallable<
+      typeof params,
+      {
+        success: boolean;
+        eventId: string;
+        publishedCount: number;
+        submittedJudges: number;
+        assignedJudges: number;
+      }
+    >(functions, 'publishEventResults');
+    const res = await callable(params);
+    return res.data;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error)) {
+      throw error;
     }
-  >(functions, 'publishEventResults');
-  const res = await callable(params);
-  return res.data;
+
+    // Spark plan fallback: Admin-authorized Firestore batch publication
+    const actor = auth.currentUser;
+    if (!actor) throw new Error('Authentication required.');
+
+    const eventRef = doc(db, 'events', params.eventId);
+    const eventSnap = await getDoc(eventRef);
+    if (!eventSnap.exists()) throw new Error('Event not found.');
+
+    const eventData = eventSnap.data() as {
+      status: string;
+      criteria?: ScoringCriterion[];
+      judgeUids?: string[];
+    };
+
+    if (eventData.status === 'DRAFT') {
+      throw new Error('Cannot publish a DRAFT event.');
+    }
+
+    const [teams, submissions, existingPublicSnap] = await Promise.all([
+      listTeamsByEvent(params.eventId),
+      listAllJudgeSubmissionsForEvent(params.eventId),
+      getDocs(collection(db, 'events', params.eventId, 'publicResults')),
+    ]);
+
+    if (teams.length < 2) {
+      throw new Error('At least 2 teams are required to publish results.');
+    }
+
+    const assignedJudgeUids = eventData.judgeUids ?? [];
+    const criteria = eventData.criteria ?? [];
+
+    const normalizedTie: TieResolution | null = params.tieResolution
+      ? {
+          resolvedByUid: actor.uid,
+          resolvedAt: new Date().toISOString(),
+          winnerEntryId: params.tieResolution.winnerEntryId,
+          runnerUpEntryId: params.tieResolution.runnerUpEntryId,
+          reason: params.tieResolution.reason.trim(),
+        }
+      : null;
+
+    const aggregation = aggregateEventResults({
+      teams,
+      criteria,
+      assignedJudgeUids,
+      submissions,
+      tieResolution: normalizedTie,
+    });
+
+    if (aggregation.submittedJudges === 0) {
+      throw new Error('At least one submitted judge scoresheet is required before publishing.');
+    }
+
+    if (aggregation.missingJudgeUids.length > 0) {
+      if (
+        !params.overrideIncomplete ||
+        !params.overrideReason ||
+        params.overrideReason.trim().length < 10
+      ) {
+        throw new Error(
+          `${aggregation.missingJudgeUids.length} assigned judge(s) have not submitted yet. Confirm override with a detailed reason.`,
+        );
+      }
+    }
+
+    if (aggregation.hasUnresolvedTie) {
+      throw new Error('Resolve the top-2 podium tie before publishing.');
+    }
+
+    const batch = writeBatch(db);
+    const newIds = new Set(aggregation.results.map((r) => r.entryId));
+    for (const oldDoc of existingPublicSnap.docs) {
+      if (!newIds.has(oldDoc.id)) {
+        batch.delete(oldDoc.ref);
+      }
+    }
+
+    for (const result of aggregation.results) {
+      batch.set(doc(db, 'events', params.eventId, 'publicResults', result.entryId), {
+        ...result,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(eventRef, {
+      status: 'PUBLISHED',
+      publishedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      structureLocked: true,
+      tieResolution: normalizedTie,
+      publishOverrideReason:
+        aggregation.missingJudgeUids.length > 0 && params.overrideIncomplete
+          ? params.overrideReason?.trim() ?? null
+          : null,
+    });
+
+    batch.set(doc(collection(db, 'events', params.eventId, 'auditLogs')), {
+      action: 'ADMIN_PUBLISHED_RESULTS',
+      actorUid: actor.uid,
+      actorEmail: actor.email ?? '',
+      timestamp: serverTimestamp(),
+      details: {
+        totalTeams: teams.length,
+        assignedJudges: assignedJudgeUids.length,
+        submittedJudges: aggregation.submittedJudges,
+        overrideUsed: aggregation.missingJudgeUids.length > 0,
+        tieResolved: Boolean(normalizedTie),
+      },
+    });
+
+    await batch.commit();
+
+    return {
+      success: true,
+      eventId: params.eventId,
+      publishedCount: aggregation.results.length,
+      submittedJudges: aggregation.submittedJudges,
+      assignedJudges: assignedJudgeUids.length,
+    };
+  }
 }
 
 export async function listPublicResults(eventId: string): Promise<PublicResultEntry[]> {

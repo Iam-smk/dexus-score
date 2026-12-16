@@ -41,8 +41,22 @@ export function PublicApiDocsPage() {
               GET {apiBase}/events/&#123;eventId&#125;/results
             </p>
             <p className="text-slate-300">
-              Returns the finalized results for a single published event. Returns <code>404</code>{' '}
-              for unknown IDs and <code>403</code> for unpublished events.
+              Returns the finalized results for a single published event via Cloud Functions (Blaze
+              plan). Returns <code>404</code> for unknown IDs and <code>403</code> for unpublished
+              events.
+            </p>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-sky-500/30 bg-sky-950/30 p-4">
+            <p className="break-all font-mono text-xs font-bold text-sky-300">
+              GET https://firestore.googleapis.com/v1/projects/
+              {import.meta.env.VITE_FIREBASE_PROJECT_ID || 'dexus-score'}
+              /databases/(default)/documents/events/&#123;eventId&#125;/publicResults
+            </p>
+            <p className="text-slate-300">
+              Spark-plan compatible public JSON endpoint served directly by Cloud Firestore REST
+              API. Returns <code>200</code> only when the parent event status is{' '}
+              <code>PUBLISHED</code>.
             </p>
           </div>
 

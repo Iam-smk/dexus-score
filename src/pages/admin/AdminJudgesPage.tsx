@@ -146,11 +146,7 @@ export function AdminJudgesPage() {
       setRoleTarget(null);
       await refreshData(selectedEventId);
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Failed to update role. Ensure Cloud Functions are deployed or running in emulator.',
-      );
+      toast.error(error instanceof Error ? error.message : 'Failed to update user role.');
     } finally {
       setBusy(false);
     }

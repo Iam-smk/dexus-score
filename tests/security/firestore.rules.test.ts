@@ -78,6 +78,16 @@ describeRules('Firestore Security Rules (Emulator Suite)', () => {
         teamName: 'Team Alpha',
         rank: 1,
       });
+      await setDoc(doc(db, 'events', 'ev_active', 'entries', 't1'), {
+        teamName: 'Team Alpha',
+        participants: ['Arun'],
+        participantCount: 1,
+      });
+      await setDoc(doc(db, 'events', 'ev_active', 'entries', 't2'), {
+        teamName: 'Team Beta',
+        participants: ['Priya'],
+        participantCount: 1,
+      });
       await setDoc(doc(db, 'events', 'ev_active', 'judgeSubmissions', 'judge_assigned'), {
         judgeUid: 'judge_assigned',
         status: 'IN_PROGRESS',
@@ -127,7 +137,7 @@ describeRules('Firestore Security Rules (Emulator Suite)', () => {
     await assertFails(getDoc(doc(unauthDb, 'events', 'ev_active', 'judgeSubmissions', 'judge_assigned')));
   });
 
-  it('prevents judges from setting status to SUBMITTED directly or editing submitted scores', async () => {
+  it('prevents judges from submitting invalid rankings or editing scores after submission', async () => {
     const judgeDb = testEnv.authenticatedContext('judge_assigned').firestore();
 
     // Draft write allowed
@@ -138,21 +148,25 @@ describeRules('Firestore Security Rules (Emulator Suite)', () => {
       }),
     );
 
-    // Direct SUBMITTED flip forbidden (must go through submitJudgeScores Cloud Function)
+    // Same team for 1st and 2nd place is forbidden
     await assertFails(
       updateDoc(doc(judgeDb, 'events', 'ev_active', 'judgeSubmissions', 'judge_assigned'), {
         status: 'SUBMITTED',
+        firstPlaceEntryId: 't1',
+        secondPlaceEntryId: 't1',
       }),
     );
 
-    // Once SUBMITTED by backend, judge cannot modify submission or scores
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await updateDoc(
-        doc(ctx.firestore(), 'events', 'ev_active', 'judgeSubmissions', 'judge_assigned'),
-        { status: 'SUBMITTED' },
-      );
-    });
+    // Valid one-time submission succeeds
+    await assertSucceeds(
+      updateDoc(doc(judgeDb, 'events', 'ev_active', 'judgeSubmissions', 'judge_assigned'), {
+        status: 'SUBMITTED',
+        firstPlaceEntryId: 't1',
+        secondPlaceEntryId: 't2',
+      }),
+    );
 
+    // Once SUBMITTED, judge cannot modify submission
     await assertFails(
       updateDoc(doc(judgeDb, 'events', 'ev_active', 'judgeSubmissions', 'judge_assigned'), {
         status: 'IN_PROGRESS',
@@ -160,10 +174,18 @@ describeRules('Firestore Security Rules (Emulator Suite)', () => {
     );
   });
 
-  it('prevents any client (even admin) from writing publicResults directly', async () => {
-    const adminDb = testEnv.authenticatedContext('admin_1').firestore();
+  it('prevents non-admins (judges and unauthenticated clients) from writing publicResults', async () => {
+    const judgeDb = testEnv.authenticatedContext('judge_assigned').firestore();
     await assertFails(
-      setDoc(doc(adminDb, 'events', 'ev_published', 'publicResults', 'fake_team'), {
+      setDoc(doc(judgeDb, 'events', 'ev_published', 'publicResults', 'fake_team'), {
+        rank: 1,
+        teamName: 'Fake Winner',
+      }),
+    );
+
+    const unauthDb = testEnv.unauthenticatedContext().firestore();
+    await assertFails(
+      setDoc(doc(unauthDb, 'events', 'ev_published', 'publicResults', 'fake_team'), {
         rank: 1,
         teamName: 'Fake Winner',
       }),

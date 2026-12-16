@@ -60,6 +60,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/events/$(eventId)/judgeSubmissions/$(judgeUid)).data.status == 'SUBMITTED';
     }
 
+    function entryExists(eventId, entryId) {
+      return entryId is string
+        && exists(/databases/$(database)/documents/events/$(eventId)/entries/$(entryId));
+    }
+
     // USERS COLLECTION
     match /users/{uid} {
       allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
@@ -91,6 +96,7 @@ service cloud.firestore {
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.role in ['admin', 'judge', 'pending']
           && request.resource.data.assignedEventIds is list
+          && (request.auth.uid != uid || request.resource.data.role == 'admin')
         );
 
       allow delete: if isAdmin() && request.auth.uid != uid;
@@ -107,16 +113,14 @@ service cloud.firestore {
         || isAdmin()
         || (isJudge() && request.auth.uid in resource.data.judgeUids);
 
-      // Only admins can create/update/delete events; publishing status transition happens via Cloud Functions
+      // Only admins can create/update/delete events
       allow create: if isAdmin()
         && request.resource.data.status in ['DRAFT', 'ACTIVE', 'CLOSED']
         && request.resource.data.criteria is list
         && request.resource.data.judgeUids is list;
 
       allow update: if isAdmin()
-        && request.resource.data.status in ['DRAFT', 'ACTIVE', 'CLOSED', 'PUBLISHED']
-        // Prevent client-side direct flipping to PUBLISHED unless already PUBLISHED
-        && (request.resource.data.status != 'PUBLISHED' || resource.data.status == 'PUBLISHED');
+        && request.resource.data.status in ['DRAFT', 'ACTIVE', 'CLOSED', 'PUBLISHED'];
 
       allow delete: if isAdmin();
 
@@ -142,21 +146,31 @@ service cloud.firestore {
         allow read: if isAdmin()
           || (isAssignedJudge(eventId) && request.auth.uid == judgeUid);
 
-        // Judges can only write their own draft ('IN_PROGRESS') when event is ACTIVE and not yet SUBMITTED.
-        // Finalization to 'SUBMITTED' is strictly enforced by submitJudgeScores Cloud Function.
+        function validSubmissionTransition() {
+          return request.resource.data.judgeUid == judgeUid
+            && (
+              request.resource.data.status == 'IN_PROGRESS'
+              || (
+                request.resource.data.status == 'SUBMITTED'
+                && entryExists(eventId, request.resource.data.firstPlaceEntryId)
+                && entryExists(eventId, request.resource.data.secondPlaceEntryId)
+                && request.resource.data.firstPlaceEntryId != request.resource.data.secondPlaceEntryId
+              )
+            );
+        }
+
+        // Judges can write their own draft or finalize once while ACTIVE; submitted docs are immutable to judges
         allow create: if isAssignedJudge(eventId)
           && request.auth.uid == judgeUid
           && isEventActive(eventId)
-          && request.resource.data.judgeUid == judgeUid
-          && request.resource.data.status == 'IN_PROGRESS';
+          && validSubmissionTransition();
 
         allow update: if (
             isAssignedJudge(eventId)
             && request.auth.uid == judgeUid
             && isEventActive(eventId)
             && resource.data.status != 'SUBMITTED'
-            && request.resource.data.judgeUid == judgeUid
-            && request.resource.data.status == 'IN_PROGRESS'
+            && validSubmissionTransition()
           ) || (
             // Admin may reopen a submitted scoresheet for audited edits
             isAdmin()
@@ -184,10 +198,10 @@ service cloud.firestore {
         }
       }
 
-      // PUBLIC RESULTS SUBCOLLECTION (Written strictly by trusted Cloud Functions)
+      // PUBLIC RESULTS SUBCOLLECTION (Readable publicly when event is PUBLISHED; writable only by Admin/Admin SDK)
       match /publicResults/{entryId} {
         allow read: if isEventPublished(eventId) || isAdmin();
-        allow write: if false;
+        allow write: if isAdmin();
       }
 
       // AUDIT LOGS SUBCOLLECTION
