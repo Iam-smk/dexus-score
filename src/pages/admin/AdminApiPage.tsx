@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import { Check, Code2, Copy, ExternalLink, Play } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { getPublicApiBaseUrl } from '@/services/firebase/config';
+import { listPublishedEvents } from '@/services/firestore/eventsService';
+import type { CompetitionEvent } from '@/types/domain';
+
+export function AdminApiPage() {
+  const apiBase = getPublicApiBaseUrl();
+  const [publishedEvents, setPublishedEvents] = useState<CompetitionEvent[]>([]);
+  const [testEventId, setTestEventId] = useState('');
+  const [responseBody, setResponseBody] = useState<string>('');
+  const [testing, setTesting] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    listPublishedEvents().then((list) => {
+      setPublishedEvents(list);
+      if (list[0]) setTestEventId(list[0].id);
+    });
+  }, []);
+
+  const copyValue = async (value: string) => {
+    await navigator.clipboard.writeText(value);
+    setCopiedUrl(value);
+    toast.success('Copied to clipboard');
+    setTimeout(() => setCopiedUrl(null), 1500);
+  };
+
+  const runLiveTest = async (url: string) => {
+    setTesting(true);
+    try {
+      const res = await fetch(url);
+      const text = await res.text();
+      try {
+        setResponseBody(JSON.stringify(JSON.parse(text), null, 2));
+      } catch {
+        setResponseBody(text);
+      }
+    } catch (error) {
+      setResponseBody(
+        JSON.stringify(
+          {
+            error: 'Request failed',
+            message: error instanceof Error ? error.message : 'Unable to reach API endpoint.',
+            note: 'Deploy Firebase Cloud Functions & Hosting rewrites or start the Firebase Emulator Suite.',
+          },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const eventsUrl = `${apiBase}/events`;
+  const resultsUrl = `${apiBase}/events/${testEventId || '{eventId}'}/results`;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+          Public JSON REST API
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Powered by Firebase Cloud Functions (2nd Gen) &amp; Firebase Hosting rewrites. Exposes
+          only published competition results.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Code2 className="h-5 w-5 text-primary" />
+            Configured API Base URL
+          </CardTitle>
+          <CardDescription>
+            External websites, digital scoreboards, and partner portals can consume these CORS-enabled
+            GET endpoints directly.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input readOnly value={apiBase} className="font-mono text-xs" />
+            <Button variant="outline" onClick={() => copyValue(apiBase)}>
+              {copiedUrl === apiBase ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              Copy Base URL
+            </Button>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-xs font-bold text-emerald-800">
+                  GET
+                </span>
+                <Button size="sm" variant="outline" disabled={testing} onClick={() => runLiveTest(eventsUrl)}>
+                  <Play className="h-3.5 w-3.5" />
+                  Test Endpoint
+                </Button>
+              </div>
+              <p className="font-mono text-xs font-semibold text-slate-900 break-all">{eventsUrl}</p>
+              <p className="text-xs text-muted-foreground">
+                Returns all PUBLISHED events and their summary metadata. Draft, active, and closed
+                events are omitted.
+              </p>
+            </div>
+
+            <div className="rounded-xl border p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="rounded bg-emerald-100 px-2 py-0.5 font-mono text-xs font-bold text-emerald-800">
+                  GET
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={testing || !testEventId}
+                  onClick={() => runLiveTest(resultsUrl)}
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Test Endpoint
+                </Button>
+              </div>
+              <p className="font-mono text-xs font-semibold text-slate-900 break-all">{resultsUrl}</p>
+              <div className="flex items-center gap-2 pt-1">
+                <Input
+                  placeholder="Enter published eventId"
+                  className="h-8 font-mono text-xs"
+                  value={testEventId}
+                  onChange={(e) => setTestEventId(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          {publishedEvents.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              Published Event IDs:{' '}
+              {publishedEvents.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => setTestEventId(e.id)}
+                  className="mr-2 rounded bg-muted px-2 py-0.5 font-mono text-foreground hover:bg-primary/10"
+                >
+                  {e.name}: {e.id}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {responseBody && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Live API Response
+              </p>
+              <pre className="max-h-96 overflow-auto rounded-xl bg-slate-950 p-4 font-mono text-xs text-sky-300">
+                {responseBody}
+              </pre>
+            </div>
+          )}
+
+          <div className="pt-2">
+            <Button variant="link" className="px-0" asChild>
+              <a href="/api-docs" target="_blank" rel="noreferrer">
+                Open Public API Documentation Page <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,201 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function currentUserExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserRole() {
+      return currentUserExists() ? userDoc(request.auth.uid).data.role : null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        currentUserRole() == 'admin'
+      );
+    }
+
+    function isJudge() {
+      return isSignedIn() && (
+        request.auth.token.role == 'judge' ||
+        currentUserRole() == 'judge'
+      );
+    }
+
+    function eventDoc(eventId) {
+      return get(/databases/$(database)/documents/events/$(eventId));
+    }
+
+    function eventExists(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId));
+    }
+
+    function isEventPublished(eventId) {
+      return eventExists(eventId) && eventDoc(eventId).data.status == 'PUBLISHED';
+    }
+
+    function isEventActive(eventId) {
+      return eventExists(eventId) && eventDoc(eventId).data.status == 'ACTIVE';
+    }
+
+    function isAssignedJudge(eventId) {
+      return isJudge()
+        && eventExists(eventId)
+        && request.auth.uid in eventDoc(eventId).data.judgeUids;
+    }
+
+    function isSubmissionSubmitted(eventId, judgeUid) {
+      return exists(/databases/$(database)/documents/events/$(eventId)/judgeSubmissions/$(judgeUid))
+        && get(/databases/$(database)/documents/events/$(eventId)/judgeSubmissions/$(judgeUid)).data.status == 'SUBMITTED';
+    }
+
+    // USERS COLLECTION
+    match /users/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      // Newly registered users can only create their own profile with role == 'pending'
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'pending'
+        && request.resource.data.assignedEventIds is list
+        && request.resource.data.assignedEventIds.size() == 0
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.email is string;
+
+      // Self-update cannot alter role, uid, email, or assignedEventIds
+      allow update: if (
+          isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.email == resource.data.email
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.assignedEventIds == resource.data.assignedEventIds
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 2
+        ) || (
+          isAdmin()
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role in ['admin', 'judge', 'pending']
+          && request.resource.data.assignedEventIds is list
+        );
+
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // EVENTS COLLECTION
+    match /events/{eventId} {
+      // Public users can read published events; admins read all; assigned judges read their assigned events
+      allow get: if resource.data.status == 'PUBLISHED'
+        || isAdmin()
+        || (isJudge() && request.auth.uid in resource.data.judgeUids);
+
+      allow list: if resource.data.status == 'PUBLISHED'
+        || isAdmin()
+        || (isJudge() && request.auth.uid in resource.data.judgeUids);
+
+      // Only admins can create/update/delete events; publishing status transition happens via Cloud Functions
+      allow create: if isAdmin()
+        && request.resource.data.status in ['DRAFT', 'ACTIVE', 'CLOSED']
+        && request.resource.data.criteria is list
+        && request.resource.data.judgeUids is list;
+
+      allow update: if isAdmin()
+        && request.resource.data.status in ['DRAFT', 'ACTIVE', 'CLOSED', 'PUBLISHED']
+        // Prevent client-side direct flipping to PUBLISHED unless already PUBLISHED
+        && (request.resource.data.status != 'PUBLISHED' || resource.data.status == 'PUBLISHED');
+
+      allow delete: if isAdmin();
+
+      // TEAMS / ENTRIES SUBCOLLECTION
+      match /entries/{entryId} {
+        allow read: if isEventPublished(eventId)
+          || isAdmin()
+          || isAssignedJudge(eventId);
+
+        allow create, update: if isAdmin()
+          && request.resource.data.teamName is string
+          && request.resource.data.teamName.size() >= 2
+          && request.resource.data.participants is list
+          && request.resource.data.participants.size() >= 1
+          && request.resource.data.participants.size() <= 3
+          && request.resource.data.participantCount == request.resource.data.participants.size();
+
+        allow delete: if isAdmin();
+      }
+
+      // JUDGE SUBMISSIONS SUBCOLLECTION
+      match /judgeSubmissions/{judgeUid} {
+        allow read: if isAdmin()
+          || (isAssignedJudge(eventId) && request.auth.uid == judgeUid);
+
+        // Judges can only write their own draft ('IN_PROGRESS') when event is ACTIVE and not yet SUBMITTED.
+        // Finalization to 'SUBMITTED' is strictly enforced by submitJudgeScores Cloud Function.
+        allow create: if isAssignedJudge(eventId)
+          && request.auth.uid == judgeUid
+          && isEventActive(eventId)
+          && request.resource.data.judgeUid == judgeUid
+          && request.resource.data.status == 'IN_PROGRESS';
+
+        allow update: if (
+            isAssignedJudge(eventId)
+            && request.auth.uid == judgeUid
+            && isEventActive(eventId)
+            && resource.data.status != 'SUBMITTED'
+            && request.resource.data.judgeUid == judgeUid
+            && request.resource.data.status == 'IN_PROGRESS'
+          ) || (
+            // Admin may reopen a submitted scoresheet for audited edits
+            isAdmin()
+            && request.resource.data.judgeUid == judgeUid
+            && request.resource.data.status == 'IN_PROGRESS'
+          );
+
+        allow delete: if isAdmin();
+
+        // INDIVIDUAL TEAM SCORES UNDER JUDGE SUBMISSION
+        match /scores/{entryId} {
+          allow read: if isAdmin()
+            || (isAssignedJudge(eventId) && request.auth.uid == judgeUid);
+
+          allow create, update: if isAssignedJudge(eventId)
+            && request.auth.uid == judgeUid
+            && isEventActive(eventId)
+            && !isSubmissionSubmitted(eventId, judgeUid)
+            && request.resource.data.entryId == entryId
+            && request.resource.data.criterionScores is map
+            && request.resource.data.totalScore is number
+            && request.resource.data.totalScore >= 0;
+
+          allow delete: if isAdmin();
+        }
+      }
+
+      // PUBLIC RESULTS SUBCOLLECTION (Written strictly by trusted Cloud Functions)
+      match /publicResults/{entryId} {
+        allow read: if isEventPublished(eventId) || isAdmin();
+        allow write: if false;
+      }
+
+      // AUDIT LOGS SUBCOLLECTION
+      match /auditLogs/{logId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin();
+        allow update, delete: if false;
+      }
+    }
+  }
+}
