@@ -15,13 +15,6 @@
         { "fieldPath": "judgeUids", "arrayConfig": "CONTAINS" },
         { "fieldPath": "date", "order": "ASCENDING" }
       ]
-    },
-    {
-      "collectionGroup": "publicResults",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "rank", "order": "ASCENDING" }
-      ]
     }
   ],
   "fieldOverrides": []
