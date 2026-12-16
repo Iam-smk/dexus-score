@@ -63,7 +63,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <Card className="border-slate-800 bg-white/98 shadow-2xl">
+        <Card className="border-slate-200 bg-white text-slate-900 shadow-2xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <LockKeyhole className="h-5 w-5 text-primary" />

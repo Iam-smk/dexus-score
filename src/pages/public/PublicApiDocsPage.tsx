@@ -28,7 +28,7 @@ export function PublicApiDocsPage() {
         </CardHeader>
         <CardContent className="space-y-5 text-sm">
           <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-4">
-            <p className="font-mono text-xs font-bold text-emerald-400">
+            <p className="break-all font-mono text-xs font-bold text-emerald-400">
               GET {apiBase}/events
             </p>
             <p className="text-slate-300">
@@ -37,7 +37,7 @@ export function PublicApiDocsPage() {
           </div>
 
           <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-4">
-            <p className="font-mono text-xs font-bold text-emerald-400">
+            <p className="break-all font-mono text-xs font-bold text-emerald-400">
               GET {apiBase}/events/&#123;eventId&#125;/results
             </p>
             <p className="text-slate-300">

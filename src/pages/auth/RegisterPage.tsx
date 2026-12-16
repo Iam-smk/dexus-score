@@ -59,7 +59,7 @@ export function RegisterPage() {
           <p className="mt-1 text-sm text-slate-300">Register for Judge or Organizer Access</p>
         </div>
 
-        <Card className="border-slate-800 bg-white/98 shadow-2xl">
+        <Card className="border-slate-200 bg-white text-slate-900 shadow-2xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <UserPlus className="h-5 w-5 text-primary" />
