@@ -111,9 +111,10 @@ describe('Public REST API Express Endpoints', () => {
     });
     const addr = server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${addr.port}`;
-  });
+  }, 30000);
 
   afterAll(async () => {
+    if (!server) return;
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });

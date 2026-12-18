@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Edit3, Lock, Play, Plus, Search, Trash2, Trophy, Users } from 'lucide-react';
+import { CalendarDays, Edit3, FileJson, Lock, Play, Plus, Search, Trash2, Trophy, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import { ImportEventJsonDialog } from '@/components/admin/ImportEventJsonDialog';
 import { EventStatusBadge } from '@/components/shared/StatusBadge';
 import {
   AlertDialog,
@@ -33,6 +34,7 @@ export function AdminEventsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | EventStatus>('ALL');
   const [deleteTarget, setDeleteTarget] = useState<CompetitionEvent | null>(null);
+  const [importJsonOpen, setImportJsonOpen] = useState(false);
 
   useEffect(() => {
     const unsub = subscribeAllEvents((list) => {
@@ -85,12 +87,18 @@ export function AdminEventsPage() {
             Control event lifecycle from draft configuration through active judging and publication.
           </p>
         </div>
-        <Button asChild>
-          <Link to="/admin/scoresheet/new">
-            <Plus className="h-4 w-4" />
-            Create Event
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setImportJsonOpen(true)}>
+            <FileJson className="h-4 w-4" />
+            Import Event JSON
+          </Button>
+          <Button asChild>
+            <Link to="/admin/scoresheet/new">
+              <Plus className="h-4 w-4" />
+              Create Event
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -234,6 +242,7 @@ export function AdminEventsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <ImportEventJsonDialog open={importJsonOpen} onOpenChange={setImportJsonOpen} />
     </div>
   );
 }

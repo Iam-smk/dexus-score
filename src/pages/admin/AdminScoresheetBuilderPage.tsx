@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
+  FileJson,
   Loader2,
   Lock,
   Plus,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { z } from 'zod';
+import { ImportEventJsonDialog } from '@/components/admin/ImportEventJsonDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -69,6 +71,8 @@ export function AdminScoresheetBuilderPage() {
   const [currentStatus, setCurrentStatus] = useState<EventStatus>('DRAFT');
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
   const [unlockReason, setUnlockReason] = useState('');
+  const [needsCriteriaSetup, setNeedsCriteriaSetup] = useState(false);
+  const [importJsonOpen, setImportJsonOpen] = useState(false);
 
   const {
     register,
@@ -131,6 +135,19 @@ export function AdminScoresheetBuilderPage() {
         }
         setStructureLocked(ev.structureLocked || ev.status !== 'DRAFT');
         setCurrentStatus(ev.status);
+        setNeedsCriteriaSetup(ev.criteria.length === 0);
+        const loadedCriteria =
+          ev.criteria.length > 0
+            ? ev.criteria.map((c, idx) => ({ ...c, order: idx }))
+            : [
+                {
+                  id: generateId('crit'),
+                  name: '',
+                  description: '',
+                  maxMarks: 20,
+                  order: 0,
+                },
+              ];
         reset({
           name: ev.name,
           description: ev.description,
@@ -139,7 +156,7 @@ export function AdminScoresheetBuilderPage() {
           instructions: ev.instructions,
           judgingDeadline: ev.judgingDeadline ?? '',
           status: ev.status,
-          criteria: ev.criteria.map((c, idx) => ({ ...c, order: idx })),
+          criteria: loadedCriteria,
         });
       } finally {
         if (active) setLoading(false);
@@ -255,6 +272,13 @@ export function AdminScoresheetBuilderPage() {
           </p>
         </div>
 
+        {!isEditing && (
+          <Button type="button" variant="outline" onClick={() => setImportJsonOpen(true)}>
+            <FileJson className="h-4 w-4" />
+            Import Event &amp; Teams JSON
+          </Button>
+        )}
+
         {isEditing && structureLocked && currentStatus !== 'PUBLISHED' && (
           <Button variant="outline" onClick={() => setUnlockModalOpen(true)}>
             <Unlock className="h-4 w-4" />
@@ -262,6 +286,20 @@ export function AdminScoresheetBuilderPage() {
           </Button>
         )}
       </div>
+
+      {needsCriteriaSetup && (
+        <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
+          <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+          <div>
+            <p className="font-semibold">Event &amp; Teams Imported — Manual Marks Allotment Required</p>
+            <p className="mt-0.5 text-sky-800">
+              All teams and participants from your JSON file have been created. Enter your scoring
+              criteria and maximum marks below, then save (or set status to ACTIVE when ready for
+              judges).
+            </p>
+          </div>
+        </div>
+      )}
 
       {structureLocked && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -523,6 +561,8 @@ export function AdminScoresheetBuilderPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ImportEventJsonDialog open={importJsonOpen} onOpenChange={setImportJsonOpen} />
     </div>
   );
 }

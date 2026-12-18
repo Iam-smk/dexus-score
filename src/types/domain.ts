@@ -53,12 +53,24 @@ export interface CompetitionEvent {
   publishedAt: string | null;
 }
 
+export interface ParticipantDetail {
+  participantId?: string;
+  name: string;
+  mobile?: string;
+  individualProgramme?: string;
+}
+
 export interface TeamEntry {
   id: string;
   eventId: string;
   teamName: string;
   participants: string[];
   participantCount: number;
+  externalTeamId?: string;
+  college?: string;
+  programme?: string;
+  email?: string;
+  participantDetails?: ParticipantDetail[];
   createdAt: string;
   updatedAt: string;
 }

@@ -7,7 +7,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { getFirebaseServices } from '@/services/firebase/config';
-import type { TeamEntry } from '@/types/domain';
+import type { ParticipantDetail, TeamEntry } from '@/types/domain';
 import { timestampToIso } from './mappers';
 
 function requireDb() {
@@ -33,6 +33,13 @@ export async function listTeamsByEvent(eventId: string): Promise<TeamEntry[]> {
         teamName: String(data.teamName ?? ''),
         participants,
         participantCount: Number(data.participantCount ?? participants.length),
+        ...(data.externalTeamId ? { externalTeamId: String(data.externalTeamId) } : {}),
+        ...(data.college ? { college: String(data.college) } : {}),
+        ...(data.programme ? { programme: String(data.programme) } : {}),
+        ...(data.email ? { email: String(data.email) } : {}),
+        ...(Array.isArray(data.participantDetails)
+          ? { participantDetails: data.participantDetails as ParticipantDetail[] }
+          : {}),
         createdAt: timestampToIso(data.createdAt),
         updatedAt: timestampToIso(data.updatedAt),
       };
@@ -112,13 +119,24 @@ export async function updateTeamEntry(params: {
   await batch.commit();
 }
 
+export interface BatchImportTeamInput {
+  teamName: string;
+  participants: string[];
+  externalTeamId?: string;
+  college?: string;
+  programme?: string;
+  email?: string;
+  participantDetails?: ParticipantDetail[];
+}
+
 export async function importTeamsBatch(params: {
   eventId: string;
-  teams: Array<{ teamName: string; participants: string[] }>;
+  teams: BatchImportTeamInput[];
   actorUid: string;
+  source?: 'CSV' | 'JSON';
 }): Promise<number> {
   const db = requireDb();
-  const { eventId, teams, actorUid } = params;
+  const { eventId, teams, actorUid, source = 'CSV' } = params;
   if (teams.length === 0) return 0;
 
   const batch = writeBatch(db);
@@ -132,13 +150,18 @@ export async function importTeamsBatch(params: {
       teamName: team.teamName.trim(),
       participants: cleanParticipants,
       participantCount: cleanParticipants.length,
+      ...(team.externalTeamId ? { externalTeamId: team.externalTeamId } : {}),
+      ...(team.college ? { college: team.college } : {}),
+      ...(team.programme ? { programme: team.programme } : {}),
+      ...(team.email ? { email: team.email } : {}),
+      ...(team.participantDetails ? { participantDetails: team.participantDetails } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   }
 
   batch.set(doc(collection(db, 'events', eventId, 'auditLogs')), {
-    action: 'ADMIN_IMPORTED_TEAMS_CSV',
+    action: source === 'JSON' ? 'ADMIN_IMPORTED_TEAMS_JSON' : 'ADMIN_IMPORTED_TEAMS_CSV',
     actorUid,
     timestamp: serverTimestamp(),
     details: { importedCount: teams.length },

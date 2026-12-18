@@ -132,3 +132,132 @@ export function isTeamNameUnique(
     (team) => team.id !== excludeTeamId && team.teamName.trim().toLowerCase() === normalized,
   );
 }
+
+const rosterParticipantObjectSchema = z.object({
+  participantId: z.string().trim().optional(),
+  name: participantNameSchema,
+  mobile: z.string().trim().optional(),
+  individualProgramme: z.string().trim().optional(),
+});
+
+const rosterTeamSchema = z.object({
+  teamId: z.string().trim().optional(),
+  teamName: z
+    .string()
+    .trim()
+    .min(2, 'Team name must be at least 2 characters')
+    .max(120, 'Team name is too long'),
+  email: z.string().trim().optional(),
+  college: z.string().trim().optional(),
+  programme: z.string().trim().optional(),
+  participants: z
+    .array(z.union([participantNameSchema, rosterParticipantObjectSchema]))
+    .min(1, 'Every team must have at least 1 participant')
+    .max(3, 'A team can have at most 3 participants'),
+});
+
+export const eventRosterJsonSchema = z.object({
+  eventId: z.string().trim().optional(),
+  eventName: z
+    .string()
+    .trim()
+    .min(2, 'eventName must be at least 2 characters')
+    .max(120, 'eventName cannot exceed 120 characters'),
+  exportedAt: z.string().optional(),
+  totalTeams: z.number().optional(),
+  totalParticipants: z.number().optional(),
+  teams: z.array(rosterTeamSchema).min(1, 'JSON must contain at least 1 team'),
+});
+
+export interface ParsedRosterTeam {
+  externalTeamId?: string;
+  teamName: string;
+  email?: string;
+  college?: string;
+  programme?: string;
+  participants: string[];
+  participantDetails: Array<{
+    participantId?: string;
+    name: string;
+    mobile?: string;
+    individualProgramme?: string;
+  }>;
+}
+
+export interface ParsedEventRoster {
+  externalEventId?: string;
+  eventName: string;
+  exportedAt?: string;
+  teams: ParsedRosterTeam[];
+  totalParticipants: number;
+}
+
+export function parseEventRosterJson(jsonText: string): {
+  data: ParsedEventRoster | null;
+  errors: string[];
+} {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(jsonText);
+  } catch {
+    return { data: null, errors: ['Invalid JSON syntax. Please check the uploaded file.'] };
+  }
+
+  const parsed = eventRosterJsonSchema.safeParse(raw);
+  if (!parsed.success) {
+    const messages = parsed.error.issues.map((issue) => {
+      const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+      return `${path}${issue.message}`;
+    });
+    return { data: null, errors: messages };
+  }
+
+  const seenTeamNames = new Set<string>();
+  const duplicateErrors: string[] = [];
+
+  const normalizedTeams: ParsedRosterTeam[] = parsed.data.teams.map((team) => {
+    const key = team.teamName.trim().toLowerCase();
+    if (seenTeamNames.has(key)) {
+      duplicateErrors.push(`Duplicate team name "${team.teamName}" found in JSON.`);
+    }
+    seenTeamNames.add(key);
+
+    const participantDetails = team.participants.map((p) =>
+      typeof p === 'string'
+        ? { name: p.trim() }
+        : {
+            ...(p.participantId ? { participantId: p.participantId.trim() } : {}),
+            name: p.name.trim(),
+            ...(p.mobile ? { mobile: p.mobile.trim() } : {}),
+            ...(p.individualProgramme ? { individualProgramme: p.individualProgramme.trim() } : {}),
+          },
+    );
+
+    return {
+      ...(team.teamId ? { externalTeamId: team.teamId.trim() } : {}),
+      teamName: team.teamName.trim(),
+      ...(team.email ? { email: team.email.trim() } : {}),
+      ...(team.college ? { college: team.college.trim() } : {}),
+      ...(team.programme ? { programme: team.programme.trim() } : {}),
+      participants: participantDetails.map((p) => p.name),
+      participantDetails,
+    };
+  });
+
+  if (duplicateErrors.length > 0) {
+    return { data: null, errors: duplicateErrors };
+  }
+
+  const totalParticipants = normalizedTeams.reduce((acc, t) => acc + t.participants.length, 0);
+
+  return {
+    data: {
+      ...(parsed.data.eventId ? { externalEventId: parsed.data.eventId.trim() } : {}),
+      eventName: parsed.data.eventName.trim(),
+      ...(parsed.data.exportedAt ? { exportedAt: parsed.data.exportedAt } : {}),
+      teams: normalizedTeams,
+      totalParticipants,
+    },
+    errors: [],
+  };
+}

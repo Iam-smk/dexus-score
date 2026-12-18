@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Edit3, FileSpreadsheet, Plus, Trash2, Upload, UserPlus, Users } from 'lucide-react';
+import { Edit3, FileJson, FileSpreadsheet, Plus, Trash2, Upload, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 import { EventStatusBadge } from '@/components/shared/StatusBadge';
@@ -38,7 +38,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/auth-context';
 import { parseTeamsCsv } from '@/lib/utils';
-import { isTeamNameUnique, teamSchema } from '@/schemas/validation';
+import { isTeamNameUnique, parseEventRosterJson, teamSchema } from '@/schemas/validation';
 import { listAllEvents } from '@/services/firestore/eventsService';
 import {
   createTeamEntry,
@@ -69,6 +69,8 @@ export function AdminTeamsPage() {
   const [csvText, setCsvText] = useState(
     'teamName,participant1,participant2,participant3\nTeam Alpha,Arun,Kumar,\nTeam Beta,Priya,,\nTeam Gamma,Ram,Ravi,Karthik',
   );
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const [jsonText, setJsonText] = useState('');
 
   const {
     register,
@@ -195,12 +197,45 @@ export function AdminTeamsPage() {
         eventId: selectedEventId,
         teams: parsedTeams,
         actorUid: profile.uid,
+        source: 'CSV',
       });
       toast.success(`Imported ${count} teams.`);
       setCsvOpen(false);
       await loadTeams(selectedEventId);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'CSV import failed.');
+    }
+  };
+
+  const handleImportJsonTeams = async () => {
+    if (!profile || !selectedEventId) return;
+    const { data, errors: parseErrors } = parseEventRosterJson(jsonText);
+
+    if (parseErrors.length > 0 || !data) {
+      toast.error(parseErrors[0] ?? 'Invalid JSON roster.');
+      return;
+    }
+
+    const existingNames = new Set(teams.map((t) => t.teamName.trim().toLowerCase()));
+    const duplicates = data.teams.filter((t) => existingNames.has(t.teamName.trim().toLowerCase()));
+    if (duplicates.length > 0) {
+      toast.error(`Duplicate team name already in event: "${duplicates[0].teamName}".`);
+      return;
+    }
+
+    try {
+      const count = await importTeamsBatch({
+        eventId: selectedEventId,
+        teams: data.teams,
+        actorUid: profile.uid,
+        source: 'JSON',
+      });
+      toast.success(`Imported ${count} teams (${data.totalParticipants} participants) from JSON.`);
+      setJsonOpen(false);
+      setJsonText('');
+      await loadTeams(selectedEventId);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'JSON import failed.');
     }
   };
 
@@ -229,6 +264,14 @@ export function AdminTeamsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={!selectedEventId || !canEditTeams}
+            onClick={() => setJsonOpen(true)}
+          >
+            <FileJson className="h-4 w-4" />
+            Import JSON
+          </Button>
           <Button
             variant="outline"
             disabled={!selectedEventId || !canEditTeams}
@@ -313,12 +356,26 @@ export function AdminTeamsPage() {
                         {team.participantCount} {team.participantCount === 1 ? 'member' : 'members'}
                       </span>
                     </div>
+                    {(team.college || team.programme) && (
+                      <p className="text-xs text-slate-500">
+                        {[team.college, team.programme].filter(Boolean).join(' • ')}
+                      </p>
+                    )}
                     <ul className="space-y-0.5 text-sm text-slate-600">
-                      {team.participants.map((p, idx) => (
-                        <li key={idx}>
-                          Participant {idx + 1}: <span className="font-medium text-slate-800">{p}</span>
-                        </li>
-                      ))}
+                      {team.participants.map((p, idx) => {
+                        const detail = team.participantDetails?.[idx];
+                        return (
+                          <li key={idx}>
+                            Participant {idx + 1}:{' '}
+                            <span className="font-medium text-slate-800">{p}</span>
+                            {detail?.individualProgramme && (
+                              <span className="ml-1.5 text-xs text-slate-500">
+                                ({detail.individualProgramme})
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
 
@@ -460,6 +517,47 @@ export function AdminTeamsPage() {
               Cancel
             </Button>
             <Button onClick={handleImportCsv}>Import Valid Teams</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* JSON Import Dialog */}
+      <Dialog open={jsonOpen} onOpenChange={setJsonOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileJson className="h-5 w-5 text-primary" />
+              Import Teams via JSON
+            </DialogTitle>
+            <DialogDescription>
+              Upload or paste a competition roster JSON file containing <code>teams</code> and{' '}
+              <code>participants</code> (1–3 participants per team).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input
+              type="file"
+              accept=".json,application/json"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setJsonText(await file.text());
+                }
+              }}
+            />
+            <Textarea
+              rows={8}
+              className="font-mono text-xs"
+              placeholder='{ "eventName": "INNOVATOR AUCTION", "teams": [...] }'
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setJsonOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleImportJsonTeams}>Import JSON Teams</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

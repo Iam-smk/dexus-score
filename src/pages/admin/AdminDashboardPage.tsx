@@ -7,10 +7,12 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  FileJson,
   Gavel,
   Plus,
   Users,
 } from 'lucide-react';
+import { ImportEventJsonDialog } from '@/components/admin/ImportEventJsonDialog';
 import { EventStatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,6 +35,7 @@ export function AdminDashboardPage() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [metricsByEvent, setMetricsByEvent] = useState<Record<string, EventRowMetrics>>({});
   const [loading, setLoading] = useState(true);
+  const [importJsonOpen, setImportJsonOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -120,6 +123,10 @@ export function AdminDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setImportJsonOpen(true)}>
+            <FileJson className="h-4 w-4" />
+            Import Event JSON
+          </Button>
           <Button variant="outline" asChild>
             <Link to="/admin/judges">Manage Judges</Link>
           </Button>
@@ -253,6 +260,8 @@ export function AdminDashboardPage() {
           )}
         </CardContent>
       </Card>
+
+      <ImportEventJsonDialog open={importJsonOpen} onOpenChange={setImportJsonOpen} />
     </div>
   );
 }
