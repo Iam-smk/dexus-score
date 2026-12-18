@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventStatusBadge, JudgeSubmissionBadge } from '@/components/shared/StatusBadge';
+import { TeamLogo } from '@/components/shared/TeamLogo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -412,12 +413,17 @@ export function AdminResultsPage() {
                         {winner.rankingPoints} Rank Pts
                       </span>
                     </div>
-                    <h2 className="mt-3 font-display text-2xl font-bold text-slate-900">
-                      {winner.teamName}
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Participants: {winner.participants.join(', ')}
-                    </p>
+                    <div className="mt-3 flex items-center gap-3">
+                      <TeamLogo teamName={winner.teamName} size={52} glow />
+                      <div>
+                        <h2 className="font-display text-2xl font-bold text-slate-900">
+                          {winner.teamName}
+                        </h2>
+                        <p className="mt-0.5 text-sm text-slate-600">
+                          Participants: {winner.participants.join(', ')}
+                        </p>
+                      </div>
+                    </div>
                     <p className="mt-3 font-mono text-lg font-bold text-slate-900">
                       Average Score: {winner.averageScore} / {winner.maxPossibleScore} (
                       {winner.percentage}%)
@@ -438,12 +444,17 @@ export function AdminResultsPage() {
                         {runnerUp.rankingPoints} Rank Pts
                       </span>
                     </div>
-                    <h2 className="mt-3 font-display text-2xl font-bold text-slate-900">
-                      {runnerUp.teamName}
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Participants: {runnerUp.participants.join(', ')}
-                    </p>
+                    <div className="mt-3 flex items-center gap-3">
+                      <TeamLogo teamName={runnerUp.teamName} size={52} glow />
+                      <div>
+                        <h2 className="font-display text-2xl font-bold text-slate-900">
+                          {runnerUp.teamName}
+                        </h2>
+                        <p className="mt-0.5 text-sm text-slate-600">
+                          Participants: {runnerUp.participants.join(', ')}
+                        </p>
+                      </div>
+                    </div>
                     <p className="mt-3 font-mono text-lg font-bold text-slate-900">
                       Average Score: {runnerUp.averageScore} / {runnerUp.maxPossibleScore} (
                       {runnerUp.percentage}%)
@@ -496,12 +507,17 @@ export function AdminResultsPage() {
                               #{row.rank}
                             </td>
                             <td className="py-3.5 pr-4 font-semibold text-slate-900">
-                              {row.teamName}
-                              {row.tieBreakNote && (
-                                <p className="text-xs font-normal text-amber-700">
-                                  {row.tieBreakNote}
-                                </p>
-                              )}
+                              <div className="flex items-center gap-2.5">
+                                <TeamLogo teamName={row.teamName} size={32} />
+                                <div>
+                                  <span>{row.teamName}</span>
+                                  {row.tieBreakNote && (
+                                    <p className="text-xs font-normal text-amber-700">
+                                      {row.tieBreakNote}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
                             </td>
                             <td className="py-3.5 pr-4 text-slate-600">
                               {row.participants.join(', ')}

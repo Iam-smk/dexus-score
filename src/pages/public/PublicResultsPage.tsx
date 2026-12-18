@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Award, CalendarDays, Download, FileJson, MapPin, Printer, Trophy } from 'lucide-react';
+import { TeamLogo } from '@/components/shared/TeamLogo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -215,10 +216,15 @@ export function PublicResultsPage() {
                       <Trophy className="h-3.5 w-3.5" />
                       Winner
                     </span>
-                    <CardTitle className="pt-2 text-3xl text-white">{winner.teamName}</CardTitle>
-                    <CardDescription className="text-amber-100/90">
-                      Participants: {winner.participants.join(', ')}
-                    </CardDescription>
+                    <div className="flex items-center gap-3.5 pt-2">
+                      <TeamLogo teamName={winner.teamName} size={56} glow />
+                      <div>
+                        <CardTitle className="text-3xl text-white">{winner.teamName}</CardTitle>
+                        <CardDescription className="text-amber-100/90">
+                          Participants: {winner.participants.join(', ')}
+                        </CardDescription>
+                      </div>
+                    </div>
                   </CardHeader>
                   <CardContent className="flex items-baseline justify-between border-t border-white/10 pt-4">
                     <div>
@@ -248,12 +254,17 @@ export function PublicResultsPage() {
                       <Award className="h-3.5 w-3.5" />
                       Runner-Up
                     </span>
-                    <CardTitle className="pt-2 text-3xl text-white">
-                      {runnerUp.teamName}
-                    </CardTitle>
-                    <CardDescription className="text-slate-300">
-                      Participants: {runnerUp.participants.join(', ')}
-                    </CardDescription>
+                    <div className="flex items-center gap-3.5 pt-2">
+                      <TeamLogo teamName={runnerUp.teamName} size={56} glow />
+                      <div>
+                        <CardTitle className="text-3xl text-white">
+                          {runnerUp.teamName}
+                        </CardTitle>
+                        <CardDescription className="text-slate-300">
+                          Participants: {runnerUp.participants.join(', ')}
+                        </CardDescription>
+                      </div>
+                    </div>
                   </CardHeader>
                   <CardContent className="flex items-baseline justify-between border-t border-white/10 pt-4">
                     <div>
@@ -305,7 +316,10 @@ export function PublicResultsPage() {
                             {row.rank}
                           </td>
                           <td className="py-3.5 pr-4 font-semibold text-slate-900">
-                            {row.teamName}
+                            <div className="flex items-center gap-2.5">
+                              <TeamLogo teamName={row.teamName} size={32} />
+                              <span>{row.teamName}</span>
+                            </div>
                           </td>
                           <td className="py-3.5 pr-4 text-slate-600">
                             {row.participants.join(', ')}

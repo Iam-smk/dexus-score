@@ -6,6 +6,7 @@ import { Edit3, FileJson, FileSpreadsheet, Plus, Trash2, Upload, UserPlus, Users
 import { toast } from 'sonner';
 import type { z } from 'zod';
 import { EventStatusBadge } from '@/components/shared/StatusBadge';
+import { TeamLogo } from '@/components/shared/TeamLogo';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -347,36 +348,39 @@ export function AdminTeamsPage() {
                   key={team.id}
                   className="flex items-start justify-between rounded-xl border bg-slate-50/70 p-4"
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-display text-base font-bold text-slate-900">
-                        {team.teamName}
-                      </h4>
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                        {team.participantCount} {team.participantCount === 1 ? 'member' : 'members'}
-                      </span>
+                  <div className="flex items-start gap-3">
+                    <TeamLogo teamName={team.teamName} size={46} />
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-display text-base font-bold text-slate-900">
+                          {team.teamName}
+                        </h4>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                          {team.participantCount} {team.participantCount === 1 ? 'member' : 'members'}
+                        </span>
+                      </div>
+                      {(team.college || team.programme) && (
+                        <p className="text-xs text-slate-500">
+                          {[team.college, team.programme].filter(Boolean).join(' • ')}
+                        </p>
+                      )}
+                      <ul className="space-y-0.5 text-sm text-slate-600">
+                        {team.participants.map((p, idx) => {
+                          const detail = team.participantDetails?.[idx];
+                          return (
+                            <li key={idx}>
+                              Participant {idx + 1}:{' '}
+                              <span className="font-medium text-slate-800">{p}</span>
+                              {detail?.individualProgramme && (
+                                <span className="ml-1.5 text-xs text-slate-500">
+                                  ({detail.individualProgramme})
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </div>
-                    {(team.college || team.programme) && (
-                      <p className="text-xs text-slate-500">
-                        {[team.college, team.programme].filter(Boolean).join(' • ')}
-                      </p>
-                    )}
-                    <ul className="space-y-0.5 text-sm text-slate-600">
-                      {team.participants.map((p, idx) => {
-                        const detail = team.participantDetails?.[idx];
-                        return (
-                          <li key={idx}>
-                            Participant {idx + 1}:{' '}
-                            <span className="font-medium text-slate-800">{p}</span>
-                            {detail?.individualProgramme && (
-                              <span className="ml-1.5 text-xs text-slate-500">
-                                ({detail.individualProgramme})
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
                   </div>
 
                   {canEditTeams && (

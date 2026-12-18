@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventStatusBadge, JudgeSubmissionBadge } from '@/components/shared/StatusBadge';
+import { TeamLogo } from '@/components/shared/TeamLogo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -487,15 +488,22 @@ export function JudgeScoresheetPage() {
                 return (
                   <tr key={team.id} className="hover:bg-indigo-50/30">
                     <td className="p-4 align-top">
-                      <div className="flex items-center gap-2">
-                        <span className="font-display font-bold text-slate-900">
-                          {team.teamName}
-                        </span>
-                        {complete && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />}
+                      <div className="flex items-start gap-3">
+                        <TeamLogo teamName={team.teamName} size={38} />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-display font-bold text-slate-900">
+                              {team.teamName}
+                            </span>
+                            {complete && (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {team.participants.join(', ')}
+                          </p>
+                        </div>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {team.participants.join(', ')}
-                      </p>
                     </td>
 
                     {event.criteria.map((crit) => {
@@ -563,12 +571,15 @@ export function JudgeScoresheetPage() {
             <Card key={team.id} className={complete ? 'border-emerald-200' : ''}>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-lg">
-                      {team.teamName}
-                      {complete && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-                    </CardTitle>
-                    <CardDescription>Participants: {team.participants.join(', ')}</CardDescription>
+                  <div className="flex items-start gap-3">
+                    <TeamLogo teamName={team.teamName} size={42} />
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-lg">
+                        {team.teamName}
+                        {complete && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+                      </CardTitle>
+                      <CardDescription>Participants: {team.participants.join(', ')}</CardDescription>
+                    </div>
                   </div>
                   <div className="rounded-lg bg-slate-900 px-2.5 py-1 font-mono text-sm font-bold text-white">
                     {total}/{maxTotalMarks}
@@ -643,11 +654,14 @@ export function JudgeScoresheetPage() {
                   key={team.id}
                   className="flex items-center justify-between rounded-lg border bg-slate-50/70 px-4 py-3"
                 >
-                  <div>
-                    <p className="font-semibold text-slate-900">{team.teamName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {complete ? 'Complete' : 'Incomplete marks'}
-                    </p>
+                  <div className="flex items-center gap-2.5">
+                    <TeamLogo teamName={team.teamName} size={32} />
+                    <div>
+                      <p className="font-semibold text-slate-900">{team.teamName}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {complete ? 'Complete' : 'Incomplete marks'}
+                      </p>
+                    </div>
                   </div>
                   <span className="font-mono text-base font-bold text-indigo-700">
                     {total}/{maxTotalMarks}
@@ -771,17 +785,23 @@ export function JudgeScoresheetPage() {
 
           <div className="space-y-4 py-2 text-sm">
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                <p className="text-xs font-bold uppercase text-amber-800">First Place</p>
-                <p className="mt-1 font-display text-base font-bold text-slate-900">
-                  {teamById.get(firstPlaceEntryId)?.teamName ?? '—'}
-                </p>
+              <div className="flex items-center gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <TeamLogo teamName={teamById.get(firstPlaceEntryId)?.teamName} size={36} />
+                <div>
+                  <p className="text-xs font-bold uppercase text-amber-800">First Place</p>
+                  <p className="mt-0.5 font-display text-base font-bold text-slate-900">
+                    {teamById.get(firstPlaceEntryId)?.teamName ?? '—'}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="text-xs font-bold uppercase text-slate-600">Second Place</p>
-                <p className="mt-1 font-display text-base font-bold text-slate-900">
-                  {teamById.get(secondPlaceEntryId)?.teamName ?? '—'}
-                </p>
+              <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <TeamLogo teamName={teamById.get(secondPlaceEntryId)?.teamName} size={36} />
+                <div>
+                  <p className="text-xs font-bold uppercase text-slate-600">Second Place</p>
+                  <p className="mt-0.5 font-display text-base font-bold text-slate-900">
+                    {teamById.get(secondPlaceEntryId)?.teamName ?? '—'}
+                  </p>
+                </div>
               </div>
             </div>
 

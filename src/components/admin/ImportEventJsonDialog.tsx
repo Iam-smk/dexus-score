@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, FileJson, Loader2, Upload, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import { TeamLogo } from '@/components/shared/TeamLogo';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -159,19 +160,22 @@ export function ImportEventJsonDialog({
 
               <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
                 {parsed.data.teams.map((t, idx) => (
-                  <div key={idx} className="rounded-lg border bg-white p-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">{t.teamName}</span>
-                      <span className="text-muted-foreground">
-                        {t.participants.length} participant(s)
-                      </span>
+                  <div key={idx} className="flex items-start gap-3 rounded-lg border bg-white p-2.5 text-xs">
+                    <TeamLogo teamName={t.teamName} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">{t.teamName}</span>
+                        <span className="text-muted-foreground">
+                          {t.participants.length} participant(s)
+                        </span>
+                      </div>
+                      {(t.college || t.programme) && (
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          {[t.college, t.programme].filter(Boolean).join(' • ')}
+                        </p>
+                      )}
+                      <p className="mt-1 text-slate-700">{t.participants.join(', ')}</p>
                     </div>
-                    {(t.college || t.programme) && (
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {[t.college, t.programme].filter(Boolean).join(' • ')}
-                      </p>
-                    )}
-                    <p className="mt-1 text-slate-700">{t.participants.join(', ')}</p>
                   </div>
                 ))}
               </div>
