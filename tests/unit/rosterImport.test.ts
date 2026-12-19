@@ -144,4 +144,77 @@ describe('Event & Team Roster JSON Importer', () => {
     expect(result.data).toBeNull();
     expect(result.errors[0]).toContain('Invalid JSON syntax');
   });
+
+  it('parses the official PIXEL PERFECT and HUMAN VS AI roster formats accurately', () => {
+    const pixelPerfect = parseEventRosterJson(
+      JSON.stringify({
+        eventId: 'pixel-perfect',
+        eventName: 'PIXEL PERFECT',
+        exportedAt: '2026-12-19T09:46:59.850Z',
+        totalTeams: 1,
+        totalParticipants: 2,
+        teams: [
+          {
+            teamId: 'v-v-vanniaperumal-college-for-women__computer-science',
+            teamName: 'BEYONDERS',
+            email: 'compscir@vvvcollege.org',
+            college: 'V.V.Vanniaperumal College for Women',
+            programme: 'Computer Science (B.Sc CS and M.Sc CS)',
+            participants: [
+              {
+                participantId: 'PRT-XGKT45HA',
+                name: 'LOORTHU VINCY A',
+                mobile: '9489360989',
+                individualProgramme: 'M.Sc CS',
+              },
+              {
+                participantId: 'PRT-VMCB9478',
+                name: 'PAVITHRA K',
+                mobile: '8903255145',
+                individualProgramme: 'M.Sc CS',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(pixelPerfect.errors).toEqual([]);
+    expect(pixelPerfect.data?.externalEventId).toBe('pixel-perfect');
+    expect(pixelPerfect.data?.eventName).toBe('PIXEL PERFECT');
+    expect(pixelPerfect.data?.teams[0].teamName).toBe('BEYONDERS');
+    expect(pixelPerfect.data?.teams[0].participants).toEqual(['LOORTHU VINCY A', 'PAVITHRA K']);
+
+    const humanVsAi = parseEventRosterJson(
+      JSON.stringify({
+        eventId: 'human-vs-ai',
+        eventName: 'HUMAN VS AI',
+        exportedAt: '2026-12-19T09:42:19.968Z',
+        totalTeams: 1,
+        totalParticipants: 1,
+        teams: [
+          {
+            teamId: 'v-v-vanniaperumal-college-for-women__computer-science',
+            teamName: 'BEYONDERS',
+            email: 'compscir@vvvcollege.org',
+            college: 'V.V.Vanniaperumal College for Women',
+            programme: 'Computer Science (B.Sc CS and M.Sc CS)',
+            participants: [
+              {
+                participantId: 'PRT-3278HN3Q',
+                name: 'JAYAPATHIRAKALI K',
+                mobile: '9489360989',
+                individualProgramme: 'M.Sc CS',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(humanVsAi.errors).toEqual([]);
+    expect(humanVsAi.data?.externalEventId).toBe('human-vs-ai');
+    expect(humanVsAi.data?.eventName).toBe('HUMAN VS AI');
+    expect(humanVsAi.data?.teams[0].participants).toEqual(['JAYAPATHIRAKALI K']);
+  });
 });

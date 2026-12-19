@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Edit3, FileJson, Lock, Play, Plus, Search, Trash2, Trophy, Users } from 'lucide-react';
+import { CalendarDays, Edit3, FileJson, Lock, Play, Plus, Search, Sparkles, Trash2, Trophy, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ImportEventJsonDialog } from '@/components/admin/ImportEventJsonDialog';
+import { OFFICIAL_COMPETITION_EVENTS } from '@/data/officialEvents';
 import { EventStatusBadge } from '@/components/shared/StatusBadge';
 import {
   AlertDialog,
@@ -22,6 +23,7 @@ import { useAuth } from '@/context/auth-context';
 import { formatDate } from '@/lib/utils';
 import {
   deleteEvent,
+  ensureOfficialEvents,
   subscribeAllEvents,
   updateEventStatus,
 } from '@/services/firestore/eventsService';
@@ -76,6 +78,24 @@ export function AdminEventsPage() {
     }
   };
 
+  const missingOfficialEvents = OFFICIAL_COMPETITION_EVENTS.some(
+    (preset) => !events.some((e) => e.id === preset.eventId || e.externalEventId === preset.eventId),
+  );
+
+  const handleInitOfficialEvents = async () => {
+    if (!profile) return;
+    try {
+      const created = await ensureOfficialEvents(profile.uid);
+      toast.success(
+        created > 0
+          ? `Initialized ${created} official event(s): PIXEL PERFECT & HUMAN VS AI.`
+          : 'Official events already exist.',
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to initialize official events.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -88,6 +108,12 @@ export function AdminEventsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {missingOfficialEvents && (
+            <Button variant="secondary" onClick={handleInitOfficialEvents}>
+              <Sparkles className="h-4 w-4" />
+              Setup PIXEL PERFECT &amp; HUMAN VS AI
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setImportJsonOpen(true)}>
             <FileJson className="h-4 w-4" />
             Import Event JSON

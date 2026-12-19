@@ -16,6 +16,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { getFirebaseServices } from '@/services/firebase/config';
+import { OFFICIAL_COMPETITION_EVENTS } from '@/data/officialEvents';
 import type { ParsedEventRoster } from '@/schemas/validation';
 import type {
   AuditLogEntry,
@@ -116,6 +117,7 @@ export async function getEventById(eventId: string): Promise<CompetitionEvent | 
 }
 
 export interface CreateEventInput {
+  preferredEventId?: string;
   name: string;
   description: string;
   date: string;
@@ -129,7 +131,15 @@ export interface CreateEventInput {
 
 export async function createEvent(input: CreateEventInput): Promise<string> {
   const db = requireDb();
-  const eventRef = doc(collection(db, 'events'));
+  let eventRef = doc(collection(db, 'events'));
+  const cleanPreferredId = input.preferredEventId?.trim();
+  if (cleanPreferredId && /^[a-zA-Z0-9_-]{3,80}$/.test(cleanPreferredId)) {
+    const candidateRef = doc(db, 'events', cleanPreferredId);
+    const candidateSnap = await getDoc(candidateRef);
+    if (!candidateSnap.exists()) {
+      eventRef = candidateRef;
+    }
+  }
   const maxTotalMarks = calculateMaxTotalMarks(input.criteria);
 
   const batch = writeBatch(db);
@@ -147,6 +157,7 @@ export async function createEvent(input: CreateEventInput): Promise<string> {
     structureLocked: input.status !== 'DRAFT',
     tieResolution: null,
     publishOverrideReason: null,
+    externalEventId: cleanPreferredId || eventRef.id,
     createdBy: input.createdBy,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -375,25 +386,155 @@ export async function listAuditLogs(eventId: string): Promise<AuditLogEntry[]> {
   });
 }
 
+export async function ensureOfficialEvents(actorUid: string): Promise<number> {
+  const db = requireDb();
+  const today = new Date().toISOString().slice(0, 10);
+  let createdCount = 0;
+
+  for (const preset of OFFICIAL_COMPETITION_EVENTS) {
+    const ref = doc(db, 'events', preset.eventId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const batch = writeBatch(db);
+      batch.set(ref, {
+        name: preset.eventName,
+        description: preset.description,
+        date: today,
+        venue: '',
+        instructions: '',
+        judgingDeadline: null,
+        status: 'DRAFT',
+        criteria: [],
+        maxTotalMarks: 0,
+        judgeUids: [],
+        structureLocked: false,
+        tieResolution: null,
+        publishOverrideReason: null,
+        externalEventId: preset.eventId,
+        createdBy: actorUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        publishedAt: null,
+      });
+      batch.set(doc(collection(db, 'events', preset.eventId, 'auditLogs')), {
+        action: 'ADMIN_INITIALIZED_OFFICIAL_EVENT',
+        actorUid,
+        timestamp: serverTimestamp(),
+        details: { eventId: preset.eventId, eventName: preset.eventName },
+      });
+      await batch.commit();
+      createdCount += 1;
+    }
+  }
+
+  return createdCount;
+}
+
 export async function importEventFromRosterJson(params: {
   roster: ParsedEventRoster;
   date: string;
   venue: string;
   description: string;
   actorUid: string;
-}): Promise<{ eventId: string; teamsCreated: number; participantsCreated: number }> {
+}): Promise<{
+  eventId: string;
+  teamsCreated: number;
+  teamsUpdated: number;
+  participantsCreated: number;
+  mergedIntoExisting: boolean;
+  hasCriteria: boolean;
+}> {
   const db = requireDb();
   const { roster, date, venue, description, actorUid } = params;
 
-  // Use the JSON eventId as document ID when clean & unused; otherwise generate a new ID
-  let eventRef = doc(collection(db, 'events'));
+  let existingSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
   if (roster.externalEventId && /^[a-zA-Z0-9_-]{3,80}$/.test(roster.externalEventId)) {
-    const candidateRef = doc(db, 'events', roster.externalEventId);
-    const candidateSnap = await getDoc(candidateRef);
-    if (!candidateSnap.exists()) {
-      eventRef = candidateRef;
+    const directSnap = await getDoc(doc(db, 'events', roster.externalEventId));
+    if (directSnap.exists()) {
+      existingSnap = directSnap;
+    } else {
+      const q = query(
+        collection(db, 'events'),
+        where('externalEventId', '==', roster.externalEventId),
+      );
+      const qSnap = await getDocs(q);
+      if (!qSnap.empty) {
+        existingSnap = qSnap.docs[0];
+      }
     }
   }
+
+  if (existingSnap && existingSnap.exists()) {
+    const targetEventId = existingSnap.id;
+    const existingData = existingSnap.data() as { criteria?: ScoringCriterion[] };
+    const hasCriteria = Array.isArray(existingData.criteria) && existingData.criteria.length > 0;
+
+    const existingEntriesSnap = await getDocs(collection(db, 'events', targetEventId, 'entries'));
+    const existingByName = new Map<string, string>();
+    for (const entryDoc of existingEntriesSnap.docs) {
+      const name = String(entryDoc.data().teamName ?? '').trim().toLowerCase();
+      if (name) existingByName.set(name, entryDoc.id);
+    }
+
+    const batch = writeBatch(db);
+    let teamsCreated = 0;
+    let teamsUpdated = 0;
+
+    for (const team of roster.teams) {
+      const payload = {
+        teamName: team.teamName,
+        participants: team.participants,
+        participantCount: team.participants.length,
+        ...(team.externalTeamId ? { externalTeamId: team.externalTeamId } : {}),
+        ...(team.college ? { college: team.college } : {}),
+        ...(team.programme ? { programme: team.programme } : {}),
+        ...(team.email ? { email: team.email } : {}),
+        participantDetails: team.participantDetails,
+        updatedAt: serverTimestamp(),
+      };
+
+      const existingEntryId = existingByName.get(team.teamName.trim().toLowerCase());
+      if (existingEntryId) {
+        batch.update(doc(db, 'events', targetEventId, 'entries', existingEntryId), payload);
+        teamsUpdated += 1;
+      } else {
+        const entryRef = doc(collection(db, 'events', targetEventId, 'entries'));
+        batch.set(entryRef, {
+          ...payload,
+          createdAt: serverTimestamp(),
+        });
+        teamsCreated += 1;
+      }
+    }
+
+    batch.set(doc(collection(db, 'events', targetEventId, 'auditLogs')), {
+      action: 'ADMIN_SYNCED_EVENT_JSON',
+      actorUid,
+      timestamp: serverTimestamp(),
+      details: {
+        eventName: roster.eventName,
+        teamsCreated,
+        teamsUpdated,
+        participantsProcessed: roster.totalParticipants,
+      },
+    });
+
+    await batch.commit();
+    return {
+      eventId: targetEventId,
+      teamsCreated,
+      teamsUpdated,
+      participantsCreated: roster.totalParticipants,
+      mergedIntoExisting: true,
+      hasCriteria,
+    };
+  }
+
+  // Create new event using roster.externalEventId as document ID when valid
+  const eventRef =
+    roster.externalEventId && /^[a-zA-Z0-9_-]{3,80}$/.test(roster.externalEventId)
+      ? doc(db, 'events', roster.externalEventId)
+      : doc(collection(db, 'events'));
 
   const batch = writeBatch(db);
   batch.set(eventRef, {
@@ -412,7 +553,7 @@ export async function importEventFromRosterJson(params: {
     structureLocked: false,
     tieResolution: null,
     publishOverrideReason: null,
-    externalEventId: roster.externalEventId ?? null,
+    externalEventId: roster.externalEventId ?? eventRef.id,
     createdBy: actorUid,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -451,6 +592,9 @@ export async function importEventFromRosterJson(params: {
   return {
     eventId: eventRef.id,
     teamsCreated: roster.teams.length,
+    teamsUpdated: 0,
     participantsCreated: roster.totalParticipants,
+    mergedIntoExisting: false,
+    hasCriteria: false,
   };
 }

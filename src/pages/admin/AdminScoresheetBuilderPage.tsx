@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import type { z } from 'zod';
 import { ImportEventJsonDialog } from '@/components/admin/ImportEventJsonDialog';
+import { OFFICIAL_COMPETITION_EVENTS } from '@/data/officialEvents';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -73,6 +74,7 @@ export function AdminScoresheetBuilderPage() {
   const [unlockReason, setUnlockReason] = useState('');
   const [needsCriteriaSetup, setNeedsCriteriaSetup] = useState(false);
   const [importJsonOpen, setImportJsonOpen] = useState(false);
+  const [preferredEventId, setPreferredEventId] = useState('');
 
   const {
     register,
@@ -236,6 +238,7 @@ export function AdminScoresheetBuilderPage() {
       } else {
         const createdStatus = values.status === 'PUBLISHED' ? 'DRAFT' : values.status;
         const newId = await createEvent({
+          preferredEventId: preferredEventId.trim() || undefined,
           name: values.name,
           description: values.description,
           date: values.date,
@@ -323,8 +326,43 @@ export function AdminScoresheetBuilderPage() {
             <CardDescription>
               Displayed to assigned judges and on published competition pages.
             </CardDescription>
+            {!isEditing && (
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  Official Event Presets:
+                </span>
+                {OFFICIAL_COMPETITION_EVENTS.map((preset) => (
+                  <Button
+                    key={preset.eventId}
+                    type="button"
+                    size="sm"
+                    variant={preferredEventId === preset.eventId ? 'default' : 'outline'}
+                    onClick={() => {
+                      setPreferredEventId(preset.eventId);
+                      setValue('name', preset.eventName);
+                      setValue('description', preset.description);
+                    }}
+                  >
+                    {preset.eventName} ({preset.eventId})
+                  </Button>
+                ))}
+              </div>
+            )}
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
+            {!isEditing && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="preferredEventId">Event ID (for API &amp; JSON sync)</Label>
+                <Input
+                  id="preferredEventId"
+                  placeholder="pixel-perfect or human-vs-ai (leave blank for auto ID)"
+                  className="font-mono text-xs"
+                  value={preferredEventId}
+                  onChange={(e) => setPreferredEventId(e.target.value)}
+                />
+              </div>
+            )}
+
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="name">Event Name *</Label>
               <Input id="name" placeholder="e.g., Prompt Wars 2026" {...register('name')} />

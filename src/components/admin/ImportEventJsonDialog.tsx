@@ -70,15 +70,23 @@ export function ImportEventJsonDialog({
         description,
         actorUid: profile.uid,
       });
-      toast.success(
-        `Created "${parsed.data.eventName}" with ${result.teamsCreated} teams (${result.participantsCreated} participants). Now set your marks allotment.`,
-      );
+      if (result.mergedIntoExisting) {
+        toast.success(
+          `Synced "${parsed.data.eventName}" (${result.eventId}): ${result.teamsCreated} added, ${result.teamsUpdated} updated.`,
+        );
+      } else {
+        toast.success(
+          `Created "${parsed.data.eventName}" (${result.eventId}) with ${result.teamsCreated} team(s). Now set your marks allotment.`,
+        );
+      }
       onOpenChange(false);
       setJsonText('');
       setVenue('');
       setDescription('');
       if (onImported) {
         onImported(result.eventId);
+      } else if (result.hasCriteria) {
+        navigate(`/admin/teams/${result.eventId}`);
       } else {
         navigate(`/admin/events/${result.eventId}/edit`);
       }
