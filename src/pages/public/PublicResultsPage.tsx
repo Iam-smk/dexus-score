@@ -22,6 +22,7 @@ import { isFirebaseConfigured } from '@/services/firebase/config';
 import { listPublishedEvents } from '@/services/firestore/eventsService';
 import { listPublicResults } from '@/services/firestore/judgingService';
 import type { CompetitionEvent, PublicResultEntry } from '@/types/domain';
+import { buildStandardEventResultPayload } from '@/utils/resultPayload';
 
 export function PublicResultsPage() {
   const { eventId: routeEventId } = useParams();
@@ -181,25 +182,19 @@ export function PublicResultsPage() {
                   size="sm"
                   variant="outline"
                   className="border-slate-700 bg-slate-900 text-slate-100 hover:bg-slate-800"
-                  onClick={() =>
+                  onClick={() => {
+                    const payload =
+                      selectedEvent.resultPayload ??
+                      buildStandardEventResultPayload({
+                        event: selectedEvent,
+                        results,
+                      });
                     downloadTextFile(
-                      `${selectedEvent.id}-results.json`,
-                      JSON.stringify(
-                        {
-                          event: {
-                            id: selectedEvent.id,
-                            name: selectedEvent.name,
-                            status: selectedEvent.status,
-                            publishedAt: selectedEvent.publishedAt,
-                          },
-                          results,
-                        },
-                        null,
-                        2,
-                      ),
+                      `${payload.eventId}-results.json`,
+                      JSON.stringify(payload, null, 2),
                       'application/json',
-                    )
-                  }
+                    );
+                  }}
                 >
                   <FileJson className="h-4 w-4" />
                   JSON

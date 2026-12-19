@@ -6,7 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { getPublicApiBaseUrl } from '@/services/firebase/config';
 import { listPublishedEvents } from '@/services/firestore/eventsService';
+import { listPublicResults } from '@/services/firestore/judgingService';
+import { listTeamsByEvent } from '@/services/firestore/teamsService';
 import type { CompetitionEvent } from '@/types/domain';
+import { buildStandardEventResultPayload } from '@/utils/resultPayload';
 
 export function AdminApiPage() {
   const apiBase = getPublicApiBaseUrl();
@@ -52,6 +55,24 @@ export function AdminApiPage() {
           2,
         ),
       );
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const runStandardPayloadPreview = async (ev: CompetitionEvent) => {
+    setTesting(true);
+    try {
+      if (ev.resultPayload) {
+        setResponseBody(JSON.stringify(ev.resultPayload, null, 2));
+      } else {
+        const [results, teams] = await Promise.all([
+          listPublicResults(ev.id),
+          listTeamsByEvent(ev.id),
+        ]);
+        const payload = buildStandardEventResultPayload({ event: ev, results, teams });
+        setResponseBody(JSON.stringify(payload, null, 2));
+      }
     } finally {
       setTesting(false);
     }
@@ -162,18 +183,27 @@ export function AdminApiPage() {
           </div>
 
           {publishedEvents.length > 0 && (
-            <div className="text-xs text-muted-foreground">
-              Published Event IDs:{' '}
-              {publishedEvents.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  onClick={() => setTestEventId(e.id)}
-                  className="mr-2 rounded bg-muted px-2 py-0.5 font-mono text-foreground hover:bg-primary/10"
-                >
-                  {e.name}: {e.id}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground">
+                Published Events — Click to preview standardized <code>schemaVersion: 1</code> JSON
+                result payload:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {publishedEvents.map((e) => (
+                  <Button
+                    key={e.id}
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setTestEventId(e.externalEventId || e.id);
+                      void runStandardPayloadPreview(e);
+                    }}
+                  >
+                    {e.name} ({e.externalEventId || e.id})
+                  </Button>
+                ))}
+              </div>
             </div>
           )}
 

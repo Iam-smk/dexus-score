@@ -48,6 +48,8 @@ export interface CompetitionEvent {
   tieResolution: TieResolution | null;
   publishOverrideReason: string | null;
   createdBy: string;
+  externalEventId?: string | null;
+  resultPayload?: StandardEventResultPayload | null;
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
@@ -116,7 +118,58 @@ export interface PublicResultEntry {
   isWinner: boolean;
   isRunnerUp: boolean;
   award: AwardType;
+  criteriaAverages?: Record<string, number>;
   tieBreakNote?: string;
+}
+
+export interface StandardResultTeamPayload {
+  teamName: string;
+  teamKey: string;
+  registration: {
+    collegeName: string;
+    department: string;
+    registrationStatus: string;
+  };
+  members: Array<{
+    name: string;
+    email: string | null;
+    programme: string | null;
+    role: string | null;
+  }>;
+  judging: {
+    judgeScore: number;
+    maximumJudgeScore: number;
+    rank: number;
+    scoringStatus: 'completed';
+    detailsAvailable: boolean;
+    criteriaScores: Record<string, number>;
+    completionTimestamp: string | null;
+  };
+  award: {
+    prizePosition: 'first' | 'second' | null;
+    overallPoints: number;
+    winnerConfirmed: boolean;
+    confirmedAt: string | null;
+  };
+}
+
+export interface StandardEventResultPayload {
+  schemaVersion: 1;
+  eventId: string;
+  eventName: string;
+  organizer: string;
+  resultStatus: 'confirmed';
+  exportedAt: string;
+  competition: {
+    totalTeams: number;
+    maximumJudgeScore: number;
+    prizes: {
+      first: number;
+      second: number;
+      others: number;
+    };
+  };
+  teams: StandardResultTeamPayload[];
 }
 
 export interface AggregationResult {

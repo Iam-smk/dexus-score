@@ -59,6 +59,7 @@ import type {
   TieResolution,
   UserProfile,
 } from '@/types/domain';
+import { buildStandardEventResultPayload } from '@/utils/resultPayload';
 import { aggregateEventResults } from '@/utils/scoring';
 
 export function AdminResultsPage() {
@@ -204,17 +205,15 @@ export function AdminResultsPage() {
 
   const handleExportJson = () => {
     if (!selectedEvent) return;
-    const payload = {
-      event: {
-        id: selectedEvent.id,
-        name: selectedEvent.name,
-        status: selectedEvent.status,
-        publishedAt: selectedEvent.publishedAt,
-      },
-      results: displayResults,
-    };
+    const payload =
+      selectedEvent.resultPayload ??
+      buildStandardEventResultPayload({
+        event: selectedEvent,
+        results: displayResults,
+        teams,
+      });
     downloadTextFile(
-      `${selectedEvent.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-results.json`,
+      `${payload.eventId}-results.json`,
       JSON.stringify(payload, null, 2),
       'application/json',
     );

@@ -124,6 +124,7 @@ export function aggregateEventResults(params: {
     rankingPoints: number;
     averageScore: number;
     percentage: number;
+    criteriaAverages: Record<string, number>;
   }
 
   const rows: WorkingRow[] = teams.map((team) => {
@@ -131,11 +132,16 @@ export function aggregateEventResults(params: {
     let judgesCounted = 0;
     let firstPlaceVotes = 0;
     let secondPlaceVotes = 0;
+    const criterionSums: Record<string, number> = {};
 
     for (const judgeSheet of submitted) {
       const teamScore = judgeSheet.scoresByEntry[team.id];
       if (teamScore && isTeamScoreComplete(teamScore.criterionScores, criteria)) {
         scoreSum += calculateTeamTotalScore(teamScore.criterionScores, criteria);
+        for (const crit of criteria) {
+          criterionSums[crit.name] =
+            (criterionSums[crit.name] ?? 0) + (teamScore.criterionScores[crit.id] ?? 0);
+        }
         judgesCounted += 1;
       }
 
@@ -144,6 +150,12 @@ export function aggregateEventResults(params: {
       } else if (judgeSheet.submission.secondPlaceEntryId === team.id) {
         secondPlaceVotes += 1;
       }
+    }
+
+    const criteriaAverages: Record<string, number> = {};
+    for (const crit of criteria) {
+      criteriaAverages[crit.name] =
+        judgesCounted > 0 ? roundToTwo((criterionSums[crit.name] ?? 0) / judgesCounted) : 0;
     }
 
     const rankingPoints = firstPlaceVotes * 2 + secondPlaceVotes * 1;
@@ -160,6 +172,7 @@ export function aggregateEventResults(params: {
       rankingPoints,
       averageScore,
       percentage,
+      criteriaAverages,
     };
   });
 
@@ -237,6 +250,7 @@ export function aggregateEventResults(params: {
       isWinner,
       isRunnerUp,
       award,
+      criteriaAverages: row.criteriaAverages,
       ...(tieBreakNote ? { tieBreakNote } : {}),
     };
   });

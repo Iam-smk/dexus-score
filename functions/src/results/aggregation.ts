@@ -11,6 +11,13 @@ export interface EntryDoc {
   teamName: string;
   participants: string[];
   participantCount: number;
+  college?: string;
+  programme?: string;
+  participantDetails?: Array<{
+    participantId?: string;
+    name: string;
+    individualProgramme?: string;
+  }>;
 }
 
 export interface SubmissionScoreDoc {
@@ -51,6 +58,7 @@ export interface AggregatedResultDoc {
   isWinner: boolean;
   isRunnerUp: boolean;
   award: 'winner' | 'runner_up' | 'participant';
+  criteriaAverages?: Record<string, number>;
   tieBreakNote?: string;
 }
 
@@ -99,6 +107,7 @@ export function computeServerAggregation(params: {
     let judgesCounted = 0;
     let firstPlaceVotes = 0;
     let secondPlaceVotes = 0;
+    const critSums: Record<string, number> = {};
 
     for (const sub of validSubmitted) {
       const score = sub.scoresByEntry[entry.id];
@@ -107,6 +116,9 @@ export function computeServerAggregation(params: {
           (acc, c) => acc + score.criterionScores[c.id],
           0,
         );
+        for (const c of criteria) {
+          critSums[c.name] = (critSums[c.name] ?? 0) + (score.criterionScores[c.id] ?? 0);
+        }
         scoreSum += computedTotal;
         judgesCounted += 1;
       }
@@ -116,6 +128,12 @@ export function computeServerAggregation(params: {
       } else if (sub.secondPlaceEntryId === entry.id) {
         secondPlaceVotes += 1;
       }
+    }
+
+    const criteriaAverages: Record<string, number> = {};
+    for (const c of criteria) {
+      criteriaAverages[c.name] =
+        judgesCounted > 0 ? roundToTwo((critSums[c.name] ?? 0) / judgesCounted) : 0;
     }
 
     const rankingPoints = firstPlaceVotes * 2 + secondPlaceVotes;
@@ -131,6 +149,7 @@ export function computeServerAggregation(params: {
       firstPlaceVotes,
       secondPlaceVotes,
       rankingPoints,
+      criteriaAverages,
     };
   });
 
@@ -187,6 +206,7 @@ export function computeServerAggregation(params: {
       isWinner,
       isRunnerUp,
       award,
+      criteriaAverages: row.criteriaAverages,
     };
 
     if (

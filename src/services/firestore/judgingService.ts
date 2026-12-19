@@ -24,9 +24,11 @@ import type {
 } from '@/types/domain';
 import {
   aggregateEventResults,
+  calculateMaxTotalMarks,
   calculateTeamTotalScore,
   validateScoresheetForSubmission,
 } from '@/utils/scoring';
+import { buildStandardEventResultPayload } from '@/utils/resultPayload';
 import { timestampToNullableIso } from './mappers';
 
 function requireServices() {
@@ -388,9 +390,12 @@ export async function publishEventResultsViaBackend(params: {
     if (!eventSnap.exists()) throw new Error('Event not found.');
 
     const eventData = eventSnap.data() as {
+      name?: string;
       status: string;
       criteria?: ScoringCriterion[];
       judgeUids?: string[];
+      maxTotalMarks?: number;
+      externalEventId?: string | null;
     };
 
     if (eventData.status === 'DRAFT') {
@@ -463,6 +468,20 @@ export async function publishEventResultsViaBackend(params: {
       });
     }
 
+    const publishedAtIso = new Date().toISOString();
+    const resultPayload = buildStandardEventResultPayload({
+      event: {
+        id: params.eventId,
+        name: eventData.name ?? params.eventId,
+        maxTotalMarks: eventData.maxTotalMarks ?? calculateMaxTotalMarks(criteria),
+        publishedAt: publishedAtIso,
+        externalEventId: eventData.externalEventId ?? null,
+      },
+      results: aggregation.results,
+      teams,
+      exportedAt: publishedAtIso,
+    });
+
     batch.update(eventRef, {
       status: 'PUBLISHED',
       publishedAt: serverTimestamp(),
@@ -473,6 +492,7 @@ export async function publishEventResultsViaBackend(params: {
         aggregation.missingJudgeUids.length > 0 && params.overrideIncomplete
           ? params.overrideReason?.trim() ?? null
           : null,
+      resultPayload,
     });
 
     batch.set(doc(collection(db, 'events', params.eventId, 'auditLogs')), {
@@ -523,6 +543,10 @@ export async function listPublicResults(eventId: string): Promise<PublicResultEn
       isWinner: Boolean(data.isWinner),
       isRunnerUp: Boolean(data.isRunnerUp),
       award: (data.award as PublicResultEntry['award']) ?? 'participant',
+      criteriaAverages:
+        data.criteriaAverages && typeof data.criteriaAverages === 'object'
+          ? (data.criteriaAverages as Record<string, number>)
+          : undefined,
       tieBreakNote: data.tieBreakNote ? String(data.tieBreakNote) : undefined,
     };
   });

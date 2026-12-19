@@ -22,6 +22,7 @@ import type {
   CompetitionEvent,
   EventStatus,
   ScoringCriterion,
+  StandardEventResultPayload,
   TieResolution,
 } from '@/types/domain';
 import { calculateMaxTotalMarks } from '@/utils/scoring';
@@ -56,6 +57,8 @@ function mapEventDoc(id: string, data: Record<string, unknown>): CompetitionEven
     tieResolution: (data.tieResolution as TieResolution | null) ?? null,
     publishOverrideReason: (data.publishOverrideReason as string | null) ?? null,
     createdBy: String(data.createdBy ?? ''),
+    externalEventId: data.externalEventId ? String(data.externalEventId) : null,
+    resultPayload: (data.resultPayload as StandardEventResultPayload | null) ?? null,
     createdAt: timestampToIso(data.createdAt),
     updatedAt: timestampToIso(data.updatedAt),
     publishedAt: timestampToNullableIso(data.publishedAt),

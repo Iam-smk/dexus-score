@@ -10,6 +10,7 @@ import {
   type SubmissionScoreDoc,
   type TieResolutionInput,
 } from './aggregation';
+import { buildServerResultPayload } from './payload';
 
 const publishSchema = z.object({
   eventId: z.string().min(1),
@@ -42,9 +43,12 @@ export const publishEventResults = onCall({ region: 'us-central1' }, async (requ
   }
 
   const eventData = eventSnap.data() as {
+    name?: string;
     status: string;
     criteria?: CriterionDoc[];
     judgeUids?: string[];
+    maxTotalMarks?: number;
+    externalEventId?: string | null;
   };
 
   if (eventData.status === 'DRAFT') {
@@ -65,6 +69,9 @@ export const publishEventResults = onCall({ region: 'us-central1' }, async (requ
       teamName: d.teamName,
       participants: d.participants ?? [],
       participantCount: d.participantCount ?? (d.participants?.length ?? 0),
+      ...(d.college ? { college: d.college } : {}),
+      ...(d.programme ? { programme: d.programme } : {}),
+      ...(Array.isArray(d.participantDetails) ? { participantDetails: d.participantDetails } : {}),
     };
   });
 
@@ -174,6 +181,21 @@ export const publishEventResults = onCall({ region: 'us-central1' }, async (requ
     });
   }
 
+  const publishedAtIso = new Date().toISOString();
+  const maxPossibleScore =
+    eventData.maxTotalMarks ?? criteria.reduce((sum, c) => sum + c.maxMarks, 0);
+
+  const resultPayload = buildServerResultPayload({
+    eventId,
+    externalEventId: eventData.externalEventId ?? null,
+    eventName: eventData.name ?? eventId,
+    maxPossibleScore,
+    publishedAt: publishedAtIso,
+    results: aggregation.results,
+    entries,
+    exportedAt: publishedAtIso,
+  });
+
   batch.update(eventRef, {
     status: 'PUBLISHED',
     publishedAt: FieldValue.serverTimestamp(),
@@ -182,6 +204,7 @@ export const publishEventResults = onCall({ region: 'us-central1' }, async (requ
     tieResolution: normalizedTieResolution,
     publishOverrideReason:
       missingJudgeUids.length > 0 && overrideIncomplete ? overrideReason?.trim() ?? null : null,
+    resultPayload,
   });
 
   const auditRef = eventRef.collection('auditLogs').doc();

@@ -62,42 +62,50 @@ export function PublicApiDocsPage() {
 
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Example Response (200 OK)
+              Example Response (200 OK — schemaVersion 1)
             </p>
             <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-sky-300">
 {`{
-  "success": true,
-  "event": {
-    "id": "event123",
-    "name": "Prompt Wars",
-    "status": "PUBLISHED",
-    "publishedAt": "2026-12-16T10:30:00.000Z"
+  "schemaVersion": 1,
+  "eventId": "python-clash",
+  "eventName": "Python Clash",
+  "organizer": "DEXUS",
+  "resultStatus": "confirmed",
+  "exportedAt": "2026-12-18T05:35:18.964Z",
+  "competition": {
+    "totalTeams": 3,
+    "maximumJudgeScore": 100,
+    "prizes": { "first": 20, "second": 10, "others": 0 }
   },
-  "results": [
+  "teams": [
     {
-      "rank": 1,
-      "teamName": "Team Alpha",
-      "participants": ["Arun", "Kumar"],
-      "participantCount": 2,
-      "score": {
-        "average": 92,
-        "maxPossible": 100,
-        "percentage": 92,
-        "judgesCounted": 4
+      "teamName": "PHOENIX",
+      "teamKey": "phoenix",
+      "registration": {
+        "collegeName": "ANJAC",
+        "department": "M.Sc CS",
+        "registrationStatus": "registered"
       },
-      "firstPlaceVotes": 3,
-      "secondPlaceVotes": 1,
-      "rankingPoints": 7,
-      "winner": true,
-      "runnerUp": false,
-      "award": "winner"
+      "members": [
+        { "name": "harish", "email": null, "programme": "M.Sc CS", "role": null }
+      ],
+      "judging": {
+        "judgeScore": 97,
+        "maximumJudgeScore": 100,
+        "rank": 1,
+        "scoringStatus": "completed",
+        "detailsAvailable": true,
+        "criteriaScores": { "Execution": 50, "Presentation": 47 },
+        "completionTimestamp": "2026-12-18T05:22:17.607Z"
+      },
+      "award": {
+        "prizePosition": "first",
+        "overallPoints": 20,
+        "winnerConfirmed": true,
+        "confirmedAt": "2026-12-18T05:26:14.236Z"
+      }
     }
-  ],
-  "meta": {
-    "assignedJudges": 4,
-    "submittedJudges": 4,
-    "totalTeams": 3
-  }
+  ]
 }`}
             </pre>
           </div>
