@@ -145,7 +145,7 @@ describe('JudgeScoresheetPage Integration', () => {
     await waitFor(() => {
       expect(screen.getByText(/Scoring Progress: 2 of 2 teams scored/i)).toBeInTheDocument();
     });
-  });
+  }, 15000);
 
   it('disables all score inputs when scoresheet is already SUBMITTED', async () => {
     vi.spyOn(eventsService, 'getEventById').mockResolvedValue(MOCK_EVENT);

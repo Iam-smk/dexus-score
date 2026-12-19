@@ -21,7 +21,8 @@ import {
 import { isFirebaseConfigured } from '@/services/firebase/config';
 import { listPublishedEvents } from '@/services/firestore/eventsService';
 import { listPublicResults } from '@/services/firestore/judgingService';
-import type { CompetitionEvent, PublicResultEntry } from '@/types/domain';
+import { listTeamsByEvent } from '@/services/firestore/teamsService';
+import type { CompetitionEvent, PublicResultEntry, TeamEntry } from '@/types/domain';
 import { buildStandardEventResultPayload } from '@/utils/resultPayload';
 
 export function PublicResultsPage() {
@@ -31,6 +32,7 @@ export function PublicResultsPage() {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState(routeEventId ?? '');
   const [results, setResults] = useState<PublicResultEntry[]>([]);
+  const [teams, setTeams] = useState<TeamEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const firebaseReady = isFirebaseConfigured();
 
@@ -50,8 +52,12 @@ export function PublicResultsPage() {
             : list[0]?.id ?? '';
         setSelectedEventId(initialId);
         if (initialId) {
-          const rows = await listPublicResults(initialId);
+          const [rows, teamList] = await Promise.all([
+            listPublicResults(initialId),
+            listTeamsByEvent(initialId),
+          ]);
           setResults(rows);
+          setTeams(teamList);
         }
       } finally {
         setLoading(false);
@@ -64,8 +70,12 @@ export function PublicResultsPage() {
   const handleSelectEvent = async (evId: string) => {
     setSelectedEventId(evId);
     navigate(`/results/${evId}`);
-    const rows = await listPublicResults(evId);
+    const [rows, teamList] = await Promise.all([
+      listPublicResults(evId),
+      listTeamsByEvent(evId),
+    ]);
     setResults(rows);
+    setTeams(teamList);
   };
 
   const winner = results.find((r) => r.isWinner);
@@ -188,6 +198,7 @@ export function PublicResultsPage() {
                       buildStandardEventResultPayload({
                         event: selectedEvent,
                         results,
+                        teams,
                       });
                     downloadTextFile(
                       `${payload.eventId}-results.json`,

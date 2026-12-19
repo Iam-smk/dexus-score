@@ -255,7 +255,7 @@ export function AdminResultsPage() {
             onClick={handleExportJson}
           >
             <FileJson className="h-4 w-4" />
-            JSON
+            Export JSON
           </Button>
           {selectedEvent && selectedEvent.status !== 'DRAFT' && (
             <Button
