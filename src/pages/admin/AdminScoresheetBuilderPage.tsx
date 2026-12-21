@@ -18,6 +18,16 @@ import { toast } from 'sonner';
 import type { z } from 'zod';
 import { ImportEventJsonDialog } from '@/components/admin/ImportEventJsonDialog';
 import { OFFICIAL_COMPETITION_EVENTS } from '@/data/officialEvents';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -43,6 +53,7 @@ import { generateId } from '@/lib/utils';
 import { eventSchema } from '@/schemas/validation';
 import {
   createEvent,
+  deleteEvent,
   getEventById,
   reopenEventStructure,
   updateEventDetailsAndCriteria,
@@ -75,6 +86,7 @@ export function AdminScoresheetBuilderPage() {
   const [needsCriteriaSetup, setNeedsCriteriaSetup] = useState(false);
   const [importJsonOpen, setImportJsonOpen] = useState(false);
   const [preferredEventId, setPreferredEventId] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const {
     register,
@@ -282,11 +294,24 @@ export function AdminScoresheetBuilderPage() {
           </Button>
         )}
 
-        {isEditing && structureLocked && currentStatus !== 'PUBLISHED' && (
-          <Button variant="outline" onClick={() => setUnlockModalOpen(true)}>
-            <Unlock className="h-4 w-4" />
-            Unlock Scoring Structure
-          </Button>
+        {isEditing && (
+          <div className="flex flex-wrap gap-2">
+            {structureLocked && currentStatus !== 'PUBLISHED' && (
+              <Button variant="outline" onClick={() => setUnlockModalOpen(true)}>
+                <Unlock className="h-4 w-4" />
+                Unlock Scoring Structure
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="border-destructive/30 text-destructive hover:bg-destructive/10"
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Event
+            </Button>
+          </div>
         )}
       </div>
 
@@ -601,6 +626,36 @@ export function AdminScoresheetBuilderPage() {
       </Dialog>
 
       <ImportEventJsonDialog open={importJsonOpen} onOpenChange={setImportJsonOpen} />
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this event?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the event, its teams, judge scoresheets, and published
+              results. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white"
+              onClick={async () => {
+                if (!eventId) return;
+                try {
+                  await deleteEvent(eventId);
+                  toast.success('Event deleted.');
+                  navigate('/admin/events');
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Failed to delete event.');
+                }
+              }}
+            >
+              Delete Event
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

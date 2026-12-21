@@ -363,7 +363,63 @@ export async function saveTieResolutionDraft(params: {
 
 export async function deleteEvent(eventId: string): Promise<void> {
   const db = requireDb();
-  await deleteDoc(doc(db, 'events', eventId));
+  const eventRef = doc(db, 'events', eventId);
+  const eventSnap = await getDoc(eventRef);
+
+  const refsToDelete: Array<ReturnType<typeof doc>> = [];
+
+  const [entriesSnap, publicSnap, subsSnap] = await Promise.all([
+    getDocs(collection(db, 'events', eventId, 'entries')),
+    getDocs(collection(db, 'events', eventId, 'publicResults')),
+    getDocs(collection(db, 'events', eventId, 'judgeSubmissions')),
+  ]);
+
+  for (const d of entriesSnap.docs) refsToDelete.push(d.ref);
+  for (const d of publicSnap.docs) refsToDelete.push(d.ref);
+
+  for (const subDoc of subsSnap.docs) {
+    const scoresSnap = await getDocs(collection(subDoc.ref, 'scores'));
+    for (const sDoc of scoresSnap.docs) {
+      refsToDelete.push(sDoc.ref);
+    }
+    refsToDelete.push(subDoc.ref);
+  }
+
+  // Delete subcollections in batches (max 450 ops per batch)
+  for (let i = 0; i < refsToDelete.length; i += 450) {
+    const batch = writeBatch(db);
+    for (const ref of refsToDelete.slice(i, i + 450)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
+
+  // Clean up assignedEventIds on any assigned judge profiles that exist
+  if (eventSnap.exists()) {
+    const judgeUids = Array.isArray(eventSnap.data().judgeUids)
+      ? (eventSnap.data().judgeUids as string[])
+      : [];
+    if (judgeUids.length > 0) {
+      const userBatch = writeBatch(db);
+      let hasUpdates = false;
+      for (const judgeUid of judgeUids) {
+        const userRef = doc(db, 'users', judgeUid);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          userBatch.update(userRef, {
+            assignedEventIds: arrayRemove(eventId),
+            updatedAt: serverTimestamp(),
+          });
+          hasUpdates = true;
+        }
+      }
+      if (hasUpdates) {
+        await userBatch.commit();
+      }
+    }
+  }
+
+  await deleteDoc(eventRef);
 }
 
 export async function listAuditLogs(eventId: string): Promise<AuditLogEntry[]> {

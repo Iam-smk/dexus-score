@@ -232,17 +232,16 @@ export function AdminEventsPage() {
                         Scoresheet
                       </Link>
                     </Button>
-                    {ev.status === 'DRAFT' && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="text-destructive hover:bg-destructive/10"
-                        onClick={() => setDeleteTarget(ev)}
-                        aria-label={`Delete ${ev.name}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                      onClick={() => setDeleteTarget(ev)}
+                      aria-label={`Delete ${ev.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -254,10 +253,10 @@ export function AdminEventsPage() {
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={() => setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete draft event?</AlertDialogTitle>
+            <AlertDialogTitle>Delete event &quot;{deleteTarget?.name}&quot;?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently removes &quot;{deleteTarget?.name}&quot;. Only draft events can be
-              deleted.
+              This permanently removes the event ({deleteTarget?.status}), its teams, judge
+              scoresheets, and published results. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

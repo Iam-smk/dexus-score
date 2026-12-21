@@ -11,11 +11,22 @@ import {
   Printer,
   Scale,
   Send,
+  Trash2,
   Trophy,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventStatusBadge, JudgeSubmissionBadge } from '@/components/shared/StatusBadge';
 import { TeamLogo } from '@/components/shared/TeamLogo';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -42,7 +53,7 @@ import {
   formatDateTime,
 } from '@/lib/utils';
 import { tieResolutionSchema } from '@/schemas/validation';
-import { listAllEvents, listAuditLogs } from '@/services/firestore/eventsService';
+import { deleteEvent, listAllEvents, listAuditLogs } from '@/services/firestore/eventsService';
 import {
   listAllJudgeSubmissionsForEvent,
   listPublicResults,
@@ -84,6 +95,8 @@ export function AdminResultsPage() {
   const [overrideIncomplete, setOverrideIncomplete] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [publishing, setPublishing] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const loadEventBundle = async (evId: string, evObj?: CompetitionEvent) => {
     if (!evId) return;
@@ -219,6 +232,34 @@ export function AdminResultsPage() {
     );
   };
 
+  const handleDeleteSelectedEvent = async () => {
+    if (!selectedEvent) return;
+    setDeleting(true);
+    try {
+      await deleteEvent(selectedEvent.id);
+      toast.success(`Deleted event "${selectedEvent.name}".`);
+      setDeleteDialogOpen(false);
+      const refreshed = await listAllEvents();
+      setEvents(refreshed);
+      const nextEv = refreshed[0];
+      setSelectedEventId(nextEv?.id ?? '');
+      if (nextEv) {
+        navigate(`/admin/results/${nextEv.id}`);
+        await loadEventBundle(nextEv.id, nextEv);
+      } else {
+        setTeams([]);
+        setSubmissions([]);
+        setPublishedResults([]);
+        setAuditLogs([]);
+        navigate('/admin/results');
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to delete event.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const winner = displayResults.find((r) => r.isWinner);
   const runnerUp = displayResults.find((r) => r.isRunnerUp);
 
@@ -269,6 +310,17 @@ export function AdminResultsPage() {
             >
               <Send className="h-4 w-4" />
               {selectedEvent.status === 'PUBLISHED' ? 'Republish Results' : 'Publish Final Results'}
+            </Button>
+          )}
+          {selectedEvent && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-destructive/30 text-destructive hover:bg-destructive/10"
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Event
             </Button>
           )}
         </div>
@@ -682,6 +734,28 @@ export function AdminResultsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete event &quot;{selectedEvent?.name}&quot;?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the event ({selectedEvent?.status}), its teams, judge
+              scoresheets, and published results. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white"
+              disabled={deleting}
+              onClick={handleDeleteSelectedEvent}
+            >
+              {deleting ? 'Deleting...' : 'Delete Event'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
