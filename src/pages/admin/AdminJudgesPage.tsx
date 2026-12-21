@@ -1,11 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Gavel, RotateCcw, Shield, UserCheck, UserMinus, UserPlus } from 'lucide-react';
+import { Gavel, RotateCcw, Shield, Trash2, UserCheck, UserMinus, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   EventStatusBadge,
   JudgeSubmissionBadge,
   RoleBadge,
 } from '@/components/shared/StatusBadge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -37,7 +47,11 @@ import {
   listAllJudgeSubmissionsForEvent,
   reopenJudgeSubmissionViaBackend,
 } from '@/services/firestore/judgingService';
-import { listAllUsers, setUserRoleViaBackend } from '@/services/firestore/usersService';
+import {
+  deleteUserProfileAndAssignments,
+  listAllUsers,
+  setUserRoleViaBackend,
+} from '@/services/firestore/usersService';
 import type { CompetitionEvent, JudgeFullScoresheet, UserProfile, UserRole } from '@/types/domain';
 
 export function AdminJudgesPage() {
@@ -53,6 +67,7 @@ export function AdminJudgesPage() {
   const [roleTarget, setRoleTarget] = useState<{ user: UserProfile; nextRole: UserRole } | null>(
     null,
   );
+  const [deleteUserTarget, setDeleteUserTarget] = useState<UserProfile | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refreshData = async (eventId?: string) => {
@@ -147,6 +162,21 @@ export function AdminJudgesPage() {
       await refreshData(selectedEventId);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to update user role.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    setBusy(true);
+    try {
+      await deleteUserProfileAndAssignments(deleteUserTarget.uid);
+      toast.success(`Deleted "${deleteUserTarget.displayName}" and cleared event assignments.`);
+      setDeleteUserTarget(null);
+      await refreshData(selectedEventId);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to delete user.');
     } finally {
       setBusy(false);
     }
@@ -289,14 +319,25 @@ export function AdminJudgesPage() {
                         <p className="truncate text-sm font-semibold">{judge.displayName}</p>
                         <p className="truncate text-xs text-muted-foreground">{judge.email}</p>
                       </div>
-                      <Button
-                        size="sm"
-                        disabled={!selectedEventId || selectedEvent?.status === 'PUBLISHED'}
-                        onClick={() => handleAssignJudge(judge.uid)}
-                      >
-                        <UserPlus className="h-3.5 w-3.5" />
-                        Assign
-                      </Button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          size="sm"
+                          disabled={!selectedEventId || selectedEvent?.status === 'PUBLISHED'}
+                          onClick={() => handleAssignJudge(judge.uid)}
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Assign
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="text-destructive hover:bg-destructive/10"
+                          onClick={() => setDeleteUserTarget(judge)}
+                          aria-label={`Delete ${judge.displayName}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -381,6 +422,18 @@ export function AdminJudgesPage() {
                                 Revoke
                               </Button>
                             )}
+                            {user.uid !== profile?.uid && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                                onClick={() => setDeleteUserTarget(user)}
+                                aria-label={`Delete ${user.displayName}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -446,6 +499,33 @@ export function AdminJudgesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Judge / User Confirmation */}
+      <AlertDialog open={Boolean(deleteUserTarget)} onOpenChange={() => setDeleteUserTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete {deleteUserTarget?.role === 'judge' ? 'judge' : 'user'} &quot;
+              {deleteUserTarget?.displayName}&quot;?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes their user profile ({deleteUserTarget?.email}) and removes
+              them from all assigned events. If they ever sign in again via Firebase Auth, they
+              will have no access (PENDING role).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white"
+              disabled={busy}
+              onClick={handleConfirmDeleteUser}
+            >
+              {busy ? 'Deleting...' : 'Delete Judge'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

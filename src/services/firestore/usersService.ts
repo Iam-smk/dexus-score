@@ -1,4 +1,15 @@
-import { collection, doc, getDoc, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
+import {
+  arrayRemove,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseServices } from '@/services/firebase/config';
 import type { UserProfile, UserRole } from '@/types/domain';
@@ -86,4 +97,23 @@ export async function setUserRoleViaBackend(params: {
     });
     return { success: true, role: params.role };
   }
+}
+
+export async function deleteUserProfileAndAssignments(targetUid: string): Promise<void> {
+  const { db } = requireServices();
+
+  const assignedEventsSnap = await getDocs(
+    query(collection(db, 'events'), where('judgeUids', 'array-contains', targetUid)),
+  );
+
+  const batch = writeBatch(db);
+  for (const eventDoc of assignedEventsSnap.docs) {
+    batch.update(eventDoc.ref, {
+      judgeUids: arrayRemove(targetUid),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  batch.delete(doc(db, 'users', targetUid));
+  await batch.commit();
 }
