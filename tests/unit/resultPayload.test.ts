@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicResultEntry, TeamEntry } from '@/types/domain';
-import { buildStandardEventResultPayload } from '@/utils/resultPayload';
+import {
+  applyMailJsonToResultPayload,
+  buildStandardEventResultPayload,
+} from '@/utils/resultPayload';
 
 describe('Standardized Main-App Result Payload Builder', () => {
   it('generates schemaVersion 1 payload with prizes, teamKey, registration, judging, and award', () => {
@@ -140,5 +143,84 @@ describe('Standardized Main-App Result Payload Builder', () => {
       winnerConfirmed: false,
       confirmedAt: null,
     });
+  });
+
+  it('fills members[].email from uploaded mail reference JSON file', () => {
+    const basePayload = buildStandardEventResultPayload({
+      event: {
+        id: 'human-vs-ai',
+        externalEventId: 'human-vs-ai',
+        name: 'HUMAN VS AI',
+        maxTotalMarks: 100,
+        publishedAt: '2026-12-21T06:10:00.000Z',
+      },
+      results: [
+        {
+          entryId: 'e1',
+          teamName: 'STORMBREAKERS',
+          participants: ['poornima'],
+          participantCount: 1,
+          rank: 1,
+          averageScore: 95,
+          maxPossibleScore: 100,
+          percentage: 95,
+          judgesCounted: 1,
+          firstPlaceVotes: 1,
+          secondPlaceVotes: 0,
+          rankingPoints: 2,
+          isWinner: true,
+          isRunnerUp: false,
+          award: 'winner',
+        },
+        {
+          entryId: 'e2',
+          teamName: 'TITANS',
+          participants: ['monolisha'],
+          participantCount: 1,
+          rank: 2,
+          averageScore: 90,
+          maxPossibleScore: 100,
+          percentage: 90,
+          judgesCounted: 1,
+          firstPlaceVotes: 0,
+          secondPlaceVotes: 1,
+          rankingPoints: 1,
+          isWinner: false,
+          isRunnerUp: true,
+          award: 'runner_up',
+        },
+      ],
+    });
+
+    expect(basePayload.teams[0].members[0].email).toBeNull();
+
+    const mailJson = JSON.stringify({
+      eventId: 'human-vs-ai',
+      eventName: 'HUMAN VS AI',
+      teams: [
+        {
+          teamId: '25uds142__bsc-ds-self',
+          teamName: 'STORMBREAKERS',
+          email: '25uds142@anjac.edu.in',
+          college: '25uds142',
+          programme: 'B.Sc DS - Self',
+          participants: [{ name: 'poornima' }],
+        },
+        {
+          teamId: 'ayya-nadar-janaki-ammal-collage__bsc-ds-self',
+          teamName: 'TITANS',
+          email: '26uds136@anjac.edu.in',
+          college: 'ayya nadar janaki ammal collage',
+          programme: 'B.Sc DS - Self',
+          participants: [{ name: 'monolisha' }],
+        },
+      ],
+    });
+
+    const enriched = applyMailJsonToResultPayload(basePayload, mailJson);
+    expect(enriched.error).toBeNull();
+    expect(enriched.matchedTeams).toBe(2);
+    expect(enriched.payload.teams[0].members[0].email).toBe('25uds142@anjac.edu.in');
+    expect(enriched.payload.teams[1].members[0].email).toBe('26uds136@anjac.edu.in');
   });
 });

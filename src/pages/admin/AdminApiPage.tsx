@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Check, Code2, Copy, Download, ExternalLink, FileJson, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { EventStatusBadge } from '@/components/shared/StatusBadge';
+import { ExportResultJsonDialog } from '@/components/admin/ExportResultJsonDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { downloadTextFile } from '@/lib/utils';
 import { getPublicApiBaseUrl } from '@/services/firebase/config';
 import { listAllEvents } from '@/services/firestore/eventsService';
 import {
@@ -22,9 +22,10 @@ export function AdminApiPage() {
   const [allEvents, setAllEvents] = useState<CompetitionEvent[]>([]);
   const [testEventId, setTestEventId] = useState('');
   const [responseBody, setResponseBody] = useState<string>('');
-  const [previewEventSlug, setPreviewEventSlug] = useState<string>('event');
   const [testing, setTesting] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const [exportPayload, setExportPayload] = useState<StandardEventResultPayload | null>(null);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
 
   useEffect(() => {
     listAllEvents().then((list) => {
@@ -46,14 +47,20 @@ export function AdminApiPage() {
   const buildPayloadForEvent = async (
     ev: CompetitionEvent,
   ): Promise<StandardEventResultPayload> => {
-    if (ev.resultPayload) {
-      return ev.resultPayload;
-    }
-
     const teams = await listTeamsByEvent(ev.id);
     if (ev.status === 'PUBLISHED') {
       const results = await listPublicResults(ev.id);
-      return buildStandardEventResultPayload({ event: ev, results, teams });
+      if (results.length > 0) {
+        return buildStandardEventResultPayload({
+          event: ev,
+          results,
+          teams,
+          includeStoredEmails: true,
+        });
+      }
+      if (ev.resultPayload) {
+        return ev.resultPayload;
+      }
     }
 
     const submissions = await listAllJudgeSubmissionsForEvent(ev.id);
@@ -68,6 +75,7 @@ export function AdminApiPage() {
       event: ev,
       results: agg.results,
       teams,
+      includeStoredEmails: true,
     });
   };
 
@@ -75,15 +83,11 @@ export function AdminApiPage() {
     setTesting(true);
     try {
       const payload = await buildPayloadForEvent(ev);
-      const filename = `${payload.eventId}-results.json`;
-      const formatted = JSON.stringify(payload, null, 2);
-      downloadTextFile(filename, formatted, 'application/json');
-      setResponseBody(formatted);
-      setPreviewEventSlug(payload.eventId);
+      setExportPayload(payload);
+      setExportDialogOpen(true);
       setTestEventId(payload.eventId);
-      toast.success(`Downloaded ${filename}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to export result JSON.');
+      toast.error(error instanceof Error ? error.message : 'Failed to prepare result JSON.');
     } finally {
       setTesting(false);
     }
@@ -94,7 +98,7 @@ export function AdminApiPage() {
     try {
       const payload = await buildPayloadForEvent(ev);
       setResponseBody(JSON.stringify(payload, null, 2));
-      setPreviewEventSlug(payload.eventId);
+      setExportPayload(payload);
       setTestEventId(payload.eventId);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to build JSON preview.');
@@ -319,13 +323,19 @@ export function AdminApiPage() {
                   </Button>
                   <Button
                     size="sm"
-                    onClick={() =>
-                      downloadTextFile(
-                        `${previewEventSlug}-results.json`,
-                        responseBody,
-                        'application/json',
-                      )
-                    }
+                    onClick={() => {
+                      if (exportPayload) {
+                        setExportDialogOpen(true);
+                      } else {
+                        try {
+                          const parsed = JSON.parse(responseBody) as StandardEventResultPayload;
+                          setExportPayload(parsed);
+                          setExportDialogOpen(true);
+                        } catch {
+                          toast.error('Preview is not a valid result JSON object.');
+                        }
+                      }
+                    }}
                   >
                     <Download className="h-3.5 w-3.5" />
                     Download JSON
@@ -347,6 +357,13 @@ export function AdminApiPage() {
           </div>
         </CardContent>
       </Card>
+
+      <ExportResultJsonDialog
+        open={exportDialogOpen}
+        onOpenChange={setExportDialogOpen}
+        basePayload={exportPayload}
+        onExported={(formatted) => setResponseBody(formatted)}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { EventStatusBadge, JudgeSubmissionBadge } from '@/components/shared/StatusBadge';
 import { TeamLogo } from '@/components/shared/TeamLogo';
+import { ExportResultJsonDialog } from '@/components/admin/ExportResultJsonDialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,11 +48,7 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  downloadTextFile,
-  exportResultsToCsv,
-  formatDateTime,
-} from '@/lib/utils';
+import { exportResultsToCsv, formatDateTime } from '@/lib/utils';
 import { tieResolutionSchema } from '@/schemas/validation';
 import { deleteEvent, listAllEvents, listAuditLogs } from '@/services/firestore/eventsService';
 import {
@@ -66,6 +63,7 @@ import type {
   CompetitionEvent,
   JudgeFullScoresheet,
   PublicResultEntry,
+  StandardEventResultPayload,
   TeamEntry,
   TieResolution,
   UserProfile,
@@ -97,6 +95,8 @@ export function AdminResultsPage() {
   const [publishing, setPublishing] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [exportPayload, setExportPayload] = useState<StandardEventResultPayload | null>(null);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
 
   const loadEventBundle = async (evId: string, evObj?: CompetitionEvent) => {
     if (!evId) return;
@@ -218,18 +218,14 @@ export function AdminResultsPage() {
 
   const handleExportJson = () => {
     if (!selectedEvent) return;
-    const payload =
-      selectedEvent.resultPayload ??
-      buildStandardEventResultPayload({
-        event: selectedEvent,
-        results: displayResults,
-        teams,
-      });
-    downloadTextFile(
-      `${payload.eventId}-results.json`,
-      JSON.stringify(payload, null, 2),
-      'application/json',
-    );
+    const payload = buildStandardEventResultPayload({
+      event: selectedEvent,
+      results: displayResults,
+      teams,
+      includeStoredEmails: true,
+    });
+    setExportPayload(payload);
+    setExportDialogOpen(true);
   };
 
   const handleDeleteSelectedEvent = async () => {
@@ -756,6 +752,11 @@ export function AdminResultsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <ExportResultJsonDialog
+        open={exportDialogOpen}
+        onOpenChange={setExportDialogOpen}
+        basePayload={exportPayload}
+      />
     </div>
   );
 }
